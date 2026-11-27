@@ -1460,6 +1460,13 @@
    "low_power_gap_kw": 60.0
   },
   "cda": 1.0666394421026224,
+  "drag_fit": {
+   "source": "fit",
+   "straights": 3,
+   "samples": 70,
+   "spread": 1.0186351503170274,
+   "reliable": true
+  },
   "p_best_kw": 690.9870048838545,
   "n_straights": 6,
   "n_used": 4,

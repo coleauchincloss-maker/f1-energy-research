@@ -35,7 +35,11 @@ export function AnswerCard({ a }: { a: AnalyzedLap }) {
           {a.lap.isFastest ? ' (fastest)' : ''}
         </span>
         <span>
-          Drag area <b className="num">{r.cda === null ? '—' : r.cda.toFixed(2)}</b> m²
+          Drag area{' '}
+          <b className="num">
+            {r.cda === null ? '—' : `${r.drag_fit.reliable ? '' : '≈'}${r.cda.toFixed(2)}`}
+          </b>{' '}
+          m²{r.drag_fit.source === 'set' ? ' (set by you)' : ''}
         </span>
         <span>
           Best straight power <b className="num">{r.p_best_kw === null ? '—' : r.p_best_kw.toFixed(0)}</b> kW
@@ -51,6 +55,15 @@ export function AnswerCard({ a }: { a: AnalyzedLap }) {
         {!a.verified && (
           <span className="badge warn" title="Edit src/config/regs.ts to add FIA-sourced values">
             Unverified car parameters ({r.params.mass.toFixed(0)} kg)
+          </span>
+        )}
+        {r.drag_fit.source === 'fit' && !r.drag_fit.reliable && r.cda !== null && (
+          <span
+            className="badge warn"
+            title="Each straight fitted on its own gives a different drag area, or there weren't two long straights to cross-check. Power changing within the straights (energy management) can't be separated from drag. Set a drag area under Advanced settings to fit power only."
+          >
+            Drag area uncertain on this lap
+            {r.drag_fit.spread !== null ? ` (straights disagree ×${r.drag_fit.spread.toFixed(2)})` : ' (too few long straights to cross-check)'}: power figures are rough
           </span>
         )}
         {drsUsed && <span className="badge warn">DRS open on some straights: drag varies, read power with care</span>}

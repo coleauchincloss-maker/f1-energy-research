@@ -31,10 +31,11 @@ function diff(py: unknown, ts: unknown, path = '$', out: string[] = []): string[
   return out;
 }
 
-for (const year of [2025, 2026]) {
-  const fx = JSON.parse(readFileSync(new URL(`../../fixtures/sim_${year}_seed7.json`, import.meta.url), 'utf8'));
+for (const name of ['sim_2025_seed7', 'sim_2026_seed7', 'sim_2026_lowbattery_seed7']) {
+  const fx = JSON.parse(readFileSync(new URL(`../../fixtures/${name}.json`, import.meta.url), 'utf8'));
+  const year = fx.year;
 
-  describe(`parity, simulated ${year} lap (seed 7)`, () => {
+  describe(`parity, ${name}`, () => {
     it('simulator reproduces the Python lap', () => {
       const sim = simulate(fx.sim_params as SimParams);
       expect(diff(fx.sim, sim)).toEqual([]);

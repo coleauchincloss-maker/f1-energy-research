@@ -23,6 +23,11 @@ DEFAULTS = {
     "min_duration_s": 3.0,    # shortest full-throttle run that counts as a straight
     "full_throttle": 98.0,    # throttle % that counts as flat out
     "min_fit_samples": 6,     # fewer usable samples than this and the straight is skipped
+    "cda": None,              # drag area (m^2); set it to skip the drag fit and fit power only
+    "min_drag_straights": 2,  # fewer clean straights than this -> drag area marked unreliable
+    "min_drag_samples": 40,   # fewer clean samples than this -> drag area marked unreliable
+    "max_drag_spread": 1.25,  # straights' own drag areas differ by more than this ratio -> unreliable
+    "spread_min_samples": 20, # straights with fewer samples are left out of that check
     "mguk_kw": None,          # MGU-K power for the season; sets the two defaults below
     "clip_threshold_kw": None,  # late-minus-early drop that counts as clipping (default 0.25 x MGU-K, else 50)
     "low_power_gap_kw": None,   # this far below the lap's best power gets a note (default 0.5 x MGU-K, else 100)
@@ -208,6 +213,10 @@ def analyze(t, speed, throttle, brake, params=None, corners=None):
     min_dur = float(_param(params, "min_duration_s"))
     full = float(_param(params, "full_throttle"))
     min_fit = int(_param(params, "min_fit_samples"))
+    min_drag_straights = int(_param(params, "min_drag_straights"))
+    min_drag_samples = int(_param(params, "min_drag_samples"))
+    max_spread = float(_param(params, "max_drag_spread"))
+    spread_min_samples = int(_param(params, "spread_min_samples"))
     mguk = _param(params, "mguk_kw")
     thr_kw = _param(params, "clip_threshold_kw")
     if thr_kw is None:
@@ -280,21 +289,74 @@ def analyze(t, speed, throttle, brake, params=None, corners=None):
     # fit would otherwise read as extra drag. So: fit on every straight, test
     # each for a late fade, refit leaving out straights fading by more than
     # half the threshold, and repeat until the set stops changing (max 4).
-    cda = None
+    #
+    # Guard: if that leaves too little clean data (fewer than 2 straights or
+    # 40 samples), fit on all straights instead and mark the drag area
+    # unreliable. It is also marked unreliable outside 0.5-2.0 m^2.
+    # A drag area given in params ("cda") skips the fit altogether.
+    cda_fixed = _param(params, "cda")
     keep = list(range(len(groups)))
-    for _ in range(4):
-        c, _p = fit_power([groups[j] for j in keep])
-        if c is None:
-            break
-        cda = c
-        nk = []
-        for j in range(len(groups)):
-            early, late = _halves(groups[j], cda, t)
-            if late - early >= -0.5 * thr_kw * 1000.0:
-                nk.append(j)
-        if len(nk) == 0 or nk == keep:
-            break
-        keep = nk
+    cda = None
+    drag = {"source": "fit", "straights": 0, "samples": 0, "spread": None, "reliable": False}
+    if cda_fixed is not None:
+        cda = float(cda_fixed)
+        drag = {"source": "set", "straights": 0, "samples": 0, "spread": None, "reliable": True}
+    elif groups:
+        for _ in range(4):
+            c, _p = fit_power([groups[j] for j in keep])
+            if c is None:
+                break
+            nk = []
+            for j in range(len(groups)):
+                early, late = _halves(groups[j], c, t)
+                if late - early >= -0.5 * thr_kw * 1000.0:
+                    nk.append(j)
+            if len(nk) == 0 or nk == keep:
+                break
+            keep = nk
+        reliable = True
+        n_keep = 0
+        for j in keep:
+            n_keep += len(groups[j]["idx"])
+        if len(keep) < min_drag_straights or n_keep < min_drag_samples:
+            keep = list(range(len(groups)))
+            reliable = False
+        cda, _p = fit_power([groups[j] for j in keep])
+        n_keep = 0
+        for j in keep:
+            n_keep += len(groups[j]["idx"])
+        if cda is not None and (cda < 0.5 or cda > 2.0):
+            reliable = False
+        # Consistency: each kept straight (with enough samples) fitted on its
+        # own should give about the same drag area. A wide spread means the
+        # power was changing within the straights (energy-limited), which the
+        # model can't separate from drag.
+        lo = math.inf
+        hi = -math.inf
+        n_check = 0
+        for j in keep:
+            if len(groups[j]["idx"]) < spread_min_samples:
+                continue
+            cj, _pj = fit_power([groups[j]])
+            if cj is None:
+                continue
+            n_check += 1
+            if cj < lo:
+                lo = cj
+            if cj > hi:
+                hi = cj
+        spread = None
+        if n_check < 2:
+            reliable = False  # nothing to cross-check against
+        else:
+            if lo <= 0.0:
+                reliable = False
+            else:
+                spread = hi / lo
+                if spread > max_spread:
+                    reliable = False
+        drag = {"source": "fit", "straights": len(keep), "samples": n_keep,
+                "spread": spread, "reliable": reliable and cda is not None}
 
     p_series = [None] * n
     used = []
@@ -313,7 +375,7 @@ def analyze(t, speed, throttle, brake, params=None, corners=None):
             st["late_kw"] = late / 1000.0
             st["delta_kw"] = st["late_kw"] - st["early_kw"]
             st["clipping"] = st["delta_kw"] < -thr_kw
-            st["in_drag_fit"] = j in keep
+            st["in_drag_fit"] = drag["source"] == "fit" and j in keep
             used.append(st)
     else:
         for g in groups:
@@ -364,6 +426,7 @@ def analyze(t, speed, throttle, brake, params=None, corners=None):
                    "min_duration_s": min_dur, "full_throttle": full, "min_fit_samples": min_fit,
                    "clip_threshold_kw": thr_kw, "low_power_gap_kw": gap_kw},
         "cda": cda,
+        "drag_fit": drag,
         "p_best_kw": p_best,
         "n_straights": len(straights),
         "n_used": len(used),

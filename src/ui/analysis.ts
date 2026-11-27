@@ -12,6 +12,8 @@ export interface Overrides {
   clip_threshold_kw?: number;
   rho?: number;
   mass?: number;
+  /** drag area (m²): skips the drag fit */
+  cda?: number;
 }
 
 export interface AnalyzedLap {
@@ -49,6 +51,7 @@ export function runAnalysis(lap: LoadedLap, role: 'lapA' | 'lapB', ov: Overrides
     smooth_window: ov.smooth_window,
     min_speed_kmh: ov.min_speed_kmh,
     clip_threshold_kw: ov.clip_threshold_kw,
+    cda: ov.cda,
   };
   const result = analyze(lap.samples, params, cornersFor(lap.session.circuit_key));
   const label = lapLabel(lap);

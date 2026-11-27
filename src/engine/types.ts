@@ -26,6 +26,12 @@ export interface AnalyzeParams {
   min_duration_s?: number;
   full_throttle?: number;
   min_fit_samples?: number;
+  /** drag area (m²); set it to skip the drag fit and fit power only */
+  cda?: number | null;
+  min_drag_straights?: number;
+  min_drag_samples?: number;
+  max_drag_spread?: number;
+  spread_min_samples?: number;
   mguk_kw?: number | null;
   clip_threshold_kw?: number | null;
   low_power_gap_kw?: number | null;
@@ -71,11 +77,15 @@ export interface BrakingZone {
 }
 
 export interface LapResult {
-  params: Required<Omit<AnalyzeParams, 'mguk_kw' | 'clip_threshold_kw' | 'low_power_gap_kw'>> & {
+  params: Required<
+    Omit<AnalyzeParams, 'mguk_kw' | 'clip_threshold_kw' | 'low_power_gap_kw' | 'cda' | 'min_drag_straights' | 'min_drag_samples' | 'max_drag_spread' | 'spread_min_samples'>
+  > & {
     clip_threshold_kw: number;
     low_power_gap_kw: number;
   };
   cda: number | null;
+  /** how the drag area was found: fitted (with how much clean data) or set by the user */
+  drag_fit: { source: 'fit' | 'set'; straights: number; samples: number; spread: number | null; reliable: boolean };
   p_best_kw: number | null;
   n_straights: number;
   n_used: number;

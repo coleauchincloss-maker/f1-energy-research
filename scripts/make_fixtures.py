@@ -19,9 +19,13 @@ OUT = os.path.join(os.path.dirname(__file__), "..", "fixtures")
 
 def main():
     os.makedirs(OUT, exist_ok=True)
-    for year in (2025, 2026):
+    cases = [(2025, "sim_2025_seed7", {}), (2026, "sim_2026_seed7", {}),
+             # Battery nearly empty: exercises the drag-fit guard (fallback to all straights).
+             (2026, "sim_2026_lowbattery_seed7", {"battery_start_mj": 1.5, "harvest_part_kw": 0.0})]
+    for year, name, tweak in cases:
         p = dict(PRESETS[year])
         p["seed"] = 7
+        p.update(tweak)
         sim = simulate(p)
         s = sim["samples"]
         params = {"mass": p["mass"], "rho": p["rho"], "mguk_kw": p["p_k_kw"]}
@@ -35,7 +39,7 @@ def main():
             "result": res,
             "summary": summary(res, "SIM · Monza %d Q" % year),
         }
-        path = os.path.join(OUT, "sim_%d_seed7.json" % year)
+        path = os.path.join(OUT, name + ".json")
         with open(path, "w") as f:
             json.dump(doc, f, indent=1, allow_nan=False)
         print("wrote", path, "-", doc["summary"])

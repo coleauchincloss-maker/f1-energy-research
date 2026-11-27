@@ -25,6 +25,7 @@ export function Advanced({ value, onChange, defaults }: Props) {
     { key: 'min_speed_kmh', label: 'Minimum speed', unit: 'km/h', step: 5, min: 100, max: 300, placeholder: String(DEFAULTS.min_speed_kmh), hint: 'Slower samples are grip-limited, not power-limited.' },
     { key: 'clip_threshold_kw', label: 'Clipping threshold', unit: 'kW', step: 5, min: 5, max: 300, placeholder: defaults.threshold.toFixed(0), hint: 'Default: 25% of the season’s MGU-K power.' },
     { key: 'rho', label: 'Air density', unit: 'kg/m³', step: 0.01, min: 0.9, max: 1.35, placeholder: String(DEFAULTS.rho), hint: 'Lower when hot or at altitude (Mexico ≈ 0.95).' },
+    { key: 'cda', label: 'Drag area override', unit: 'm²', step: 0.01, min: 0.5, max: 2.0, placeholder: 'fitted', hint: 'Set it to skip the drag fit; only power is fitted. Useful when the fit is flagged unreliable.' },
     { key: 'mass', label: 'Mass override', unit: 'kg', step: 1, min: 600, max: 1000, placeholder: defaults.mass.toFixed(0), hint: 'Car + driver + fuel. Default from regs.ts.' },
   ];
   const [draft, setDraft] = useState<Partial<Record<keyof Overrides, string>>>({});

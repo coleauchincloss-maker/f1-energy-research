@@ -235,6 +235,15 @@ function Method() {
         each one, then refits drag without the straights that fade by more than half the threshold.
       </p>
 
+      <h3>When the drag area can't be trusted</h3>
+      <p>
+        The fit only works if power is steady within each straight it uses. With 2026 energy management, power often sags along almost every
+        straight, and the fit then reads that sag as drag. So each lap gets a check: every long straight (20+ samples) is fitted on its own,
+        and those drag areas must agree within 25%. If they don't, or there aren't two long straights to compare, the result is marked{' '}
+        <b>drag area uncertain</b> and its power figures shown as rough. The clipping verdicts still compare the two halves of each straight,
+        but their kW sizes inherit the uncertainty. If you know the car's drag area, set it under Advanced settings and only power is fitted.
+      </p>
+
       <h3>The clipping test</h3>
       <p>
         With drag fixed, power is worked out at every sample on a straight. The test compares the average over the second half of the straight with

@@ -18,6 +18,8 @@ one drag area `C_dA`, and both come from least squares over samples above 180 km
 compared with its first half. A drop of more than a quarter of the season's MGU-K power counts as clipping. The **How it works** tab has the
 full method, its known failure case, and a simulator that shows the method recovering answers that are known exactly.
 
+Each lap also gets a reliability check on the drag area: every long straight is fitted on its own and they must agree within 25%. If they don't (common with 2026 energy management), the drag area is shown as uncertain and its power figures as rough. You can set a drag area under Advanced settings to fit power only.
+
 Battery charge is never measured, only inferred.
 
 ## Project layout

@@ -88,3 +88,35 @@ def test_corner_near_wraps():
     assert corner_near(0.99, cs) == "A"
     assert corner_near(0.47, cs) == "B"
     assert corner_near(0.3, cs) is None
+
+
+def test_drag_fit_guard_flags_unreliable_when_everything_clips():
+    # Empty battery that refills only a little: most straights fade, so too
+    # little clean data is left for the drag fit.
+    p = dict(PRESETS[2026]); p["battery_start_mj"] = 1.5; p["harvest_part_kw"] = 0.0; p["harvest_kw"] = 350.0
+    sim = simulate(p)
+    s = sim["samples"]
+    res = analyze(s["t"], s["speed"], s["throttle"], s["brake"],
+                  {"mass": p["mass"], "rho": p["rho"], "mguk_kw": p["p_k_kw"]}, sim["corners"])
+    df = res["drag_fit"]
+    assert df["source"] == "fit"
+    # The fitted drag area is far off (power fades on every straight), and the
+    # straights disagree, so it must not be presented as reliable.
+    assert abs(res["cda"] - 1.15) > 0.2
+    assert not df["reliable"]
+    assert df["spread"] is not None and df["spread"] > 1.25
+
+
+def test_clean_laps_are_reliable():
+    for year in (2025, 2026):
+        _, res = _run(year)
+        assert res["drag_fit"]["reliable"]
+
+
+def test_cda_override_skips_the_fit():
+    sim, _ = _run(2026)
+    s = sim["samples"]
+    res = analyze(s["t"], s["speed"], s["throttle"], s["brake"], {"mass": 770, "mguk_kw": 350, "cda": 1.15}, sim["corners"])
+    assert res["cda"] == 1.15
+    assert res["drag_fit"] == {"source": "set", "straights": 0, "samples": 0, "spread": None, "reliable": True}
+    assert not any(x["in_drag_fit"] for x in res["straights"])

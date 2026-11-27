@@ -18,6 +18,11 @@ export const DEFAULTS = {
   min_duration_s: 3.0,
   full_throttle: 98.0,
   min_fit_samples: 6,
+  cda: null as number | null,
+  min_drag_straights: 2,
+  min_drag_samples: 40,
+  max_drag_spread: 1.25,
+  spread_min_samples: 20,
   mguk_kw: null as number | null,
   clip_threshold_kw: null as number | null,
   low_power_gap_kw: null as number | null,
@@ -74,6 +79,10 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
   const minDur = Number(param(params, 'min_duration_s'));
   const full = Number(param(params, 'full_throttle'));
   const minFit = Math.trunc(Number(param(params, 'min_fit_samples')));
+  const minDragStraights = Math.trunc(Number(param(params, 'min_drag_straights')));
+  const minDragSamples = Math.trunc(Number(param(params, 'min_drag_samples')));
+  const maxSpread = Number(param(params, 'max_drag_spread'));
+  const spreadMinSamples = Math.trunc(Number(param(params, 'spread_min_samples')));
   const mguk = param(params, 'mguk_kw');
   let thrKw = param(params, 'clip_threshold_kw');
   if (thrKw === null) thrKw = mguk !== null ? 0.25 * mguk : 50.0;
@@ -148,19 +157,68 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
   // fit would otherwise read as extra drag. So: fit on every straight, test
   // each for a late fade, refit leaving out straights fading by more than
   // half the threshold, and repeat until the set stops changing (max 4).
-  let cda: number | null = null;
+  //
+  // Guard: if that leaves too little clean data (fewer than 2 straights or
+  // 40 samples), fit on all straights instead and mark the drag area
+  // unreliable. It is also marked unreliable outside 0.5-2.0 m^2.
+  // A drag area given in params ("cda") skips the fit altogether.
+  const cdaFixed = param(params, 'cda');
   let keep = groups.map((_, j) => j);
-  for (let it = 0; it < 4; it++) {
-    const f = fitPower(keep.map((j) => groups[j]));
-    if (f === null) break;
-    cda = f.c;
-    const nk: number[] = [];
-    for (let j = 0; j < groups.length; j++) {
-      const [early, late] = halves(groups[j], cda, t);
-      if (late - early >= -0.5 * thrKw * 1000.0) nk.push(j);
+  let cda: number | null = null;
+  let drag: LapResult['drag_fit'] = { source: 'fit', straights: 0, samples: 0, spread: null, reliable: false };
+  if (cdaFixed !== null) {
+    cda = Number(cdaFixed);
+    drag = { source: 'set', straights: 0, samples: 0, spread: null, reliable: true };
+  } else if (groups.length) {
+    for (let it = 0; it < 4; it++) {
+      const f = fitPower(keep.map((j) => groups[j]));
+      if (f === null) break;
+      const nk: number[] = [];
+      for (let j = 0; j < groups.length; j++) {
+        const [early, late] = halves(groups[j], f.c, t);
+        if (late - early >= -0.5 * thrKw * 1000.0) nk.push(j);
+      }
+      if (nk.length === 0 || sameList(nk, keep)) break;
+      keep = nk;
     }
-    if (nk.length === 0 || sameList(nk, keep)) break;
-    keep = nk;
+    let reliable = true;
+    let nKeep = 0;
+    for (const j of keep) nKeep += groups[j].idx.length;
+    if (keep.length < minDragStraights || nKeep < minDragSamples) {
+      keep = groups.map((_, j) => j);
+      reliable = false;
+    }
+    const f = fitPower(keep.map((j) => groups[j]));
+    cda = f === null ? null : f.c;
+    nKeep = 0;
+    for (const j of keep) nKeep += groups[j].idx.length;
+    if (cda !== null && (cda < 0.5 || cda > 2.0)) reliable = false;
+    // Consistency: each kept straight (with enough samples) fitted on its
+    // own should give about the same drag area. A wide spread means the
+    // power was changing within the straights (energy-limited), which the
+    // model can't separate from drag.
+    let lo = Infinity;
+    let hi = -Infinity;
+    let nCheck = 0;
+    for (const j of keep) {
+      if (groups[j].idx.length < spreadMinSamples) continue;
+      const fj = fitPower([groups[j]]);
+      if (fj === null) continue;
+      nCheck += 1;
+      if (fj.c < lo) lo = fj.c;
+      if (fj.c > hi) hi = fj.c;
+    }
+    let spread: number | null = null;
+    if (nCheck < 2) {
+      reliable = false; // nothing to cross-check against
+    } else {
+      if (lo <= 0.0) reliable = false;
+      else {
+        spread = hi / lo;
+        if (spread > maxSpread) reliable = false;
+      }
+    }
+    drag = { source: 'fit', straights: keep.length, samples: nKeep, spread, reliable: reliable && cda !== null };
   }
 
   const pSeries: (number | null)[] = new Array(n).fill(null);
@@ -181,7 +239,7 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
       st.late_kw = late / 1000.0;
       st.delta_kw = st.late_kw - st.early_kw;
       st.clipping = st.delta_kw < -thrKw!;
-      st.in_drag_fit = keep.includes(j);
+      st.in_drag_fit = drag.source === 'fit' && keep.includes(j);
       used.push(st);
     });
   } else {
@@ -239,6 +297,7 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
       low_power_gap_kw: gapKw,
     },
     cda,
+    drag_fit: drag,
     p_best_kw: pBest,
     n_straights: straights.length,
     n_used: used.length,
