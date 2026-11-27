@@ -32,6 +32,7 @@ export interface AnalyzeParams {
   min_drag_samples?: number;
   max_drag_spread?: number;
   spread_min_samples?: number;
+  min_confident_samples?: number;
   mguk_kw?: number | null;
   clip_threshold_kw?: number | null;
   low_power_gap_kw?: number | null;
@@ -61,6 +62,8 @@ export interface Straight {
   clipping: boolean;
   low_power: boolean;
   in_drag_fit: boolean;
+  /** enough samples for the verdict to count in the headline */
+  confident: boolean;
 }
 
 export interface BrakingZone {
@@ -78,7 +81,7 @@ export interface BrakingZone {
 
 export interface LapResult {
   params: Required<
-    Omit<AnalyzeParams, 'mguk_kw' | 'clip_threshold_kw' | 'low_power_gap_kw' | 'cda' | 'min_drag_straights' | 'min_drag_samples' | 'max_drag_spread' | 'spread_min_samples'>
+    Omit<AnalyzeParams, 'mguk_kw' | 'clip_threshold_kw' | 'low_power_gap_kw' | 'cda' | 'min_drag_straights' | 'min_drag_samples' | 'max_drag_spread' | 'spread_min_samples' | 'min_confident_samples'>
   > & {
     clip_threshold_kw: number;
     low_power_gap_kw: number;
@@ -88,7 +91,10 @@ export interface LapResult {
   drag_fit: { source: 'fit' | 'set'; straights: number; samples: number; spread: number | null; reliable: boolean };
   p_best_kw: number | null;
   n_straights: number;
+  /** straights tested with enough samples (these drive the headline) */
   n_used: number;
+  /** straights tested but too short to count */
+  n_short: number;
   n_clipping: number;
   worst: { name: string; corner: string | null; delta_kw: number } | null;
   lap_length_m: number;

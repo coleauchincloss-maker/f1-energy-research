@@ -1467,9 +1467,10 @@
    "spread": 1.0186351503170274,
    "reliable": true
   },
-  "p_best_kw": 690.9870048838545,
+  "p_best_kw": 688.299730434624,
   "n_straights": 6,
-  "n_used": 4,
+  "n_used": 3,
+  "n_short": 1,
   "n_clipping": 1,
   "worst": {
    "name": "Parabolica",
@@ -1500,7 +1501,8 @@
     "delta_kw": null,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": false
+    "in_drag_fit": false,
+    "confident": false
    },
    {
     "index": 2,
@@ -1523,7 +1525,8 @@
     "delta_kw": 2.5127704588971937,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": true
+    "in_drag_fit": true,
+    "confident": true
    },
    {
     "index": 3,
@@ -1546,7 +1549,8 @@
     "delta_kw": -5.8347202120165775,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": true
+    "in_drag_fit": true,
+    "confident": false
    },
    {
     "index": 4,
@@ -1569,7 +1573,8 @@
     "delta_kw": -2.4247760024381932,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": true
+    "in_drag_fit": true,
+    "confident": true
    },
    {
     "index": 5,
@@ -1592,7 +1597,8 @@
     "delta_kw": -32.97922417041332,
     "clipping": true,
     "low_power": false,
-    "in_drag_fit": false
+    "in_drag_fit": false,
+    "confident": true
    },
    {
     "index": 6,
@@ -1615,7 +1621,8 @@
     "delta_kw": null,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": false
+    "in_drag_fit": false,
+    "confident": false
    }
   ],
   "braking": [
@@ -3627,5 +3634,5 @@
    ]
   }
  },
- "summary": "SIM \u00b7 Monza 2025 Q \u00b7 clipping on 1 of 4 straights, worst \u221233 kW into Parabolica"
+ "summary": "SIM \u00b7 Monza 2025 Q \u00b7 clipping on 1 of 3 straights, worst \u221233 kW into Parabolica"
 }

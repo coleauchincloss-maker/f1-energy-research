@@ -10,12 +10,21 @@ function verdict(s: Straight, thr: number) {
   if (s.status === 'cut_by_lap_line') return <span className="pill skip">Not tested · cut by the lap line</span>;
   if (s.status === 'too_few_fast_samples') return <span className="pill skip">Not tested · too little above the speed cut-off</span>;
   if (s.status === 'fit_failed') return <span className="pill skip">Not tested · fit failed</span>;
+  const short = !s.confident ? (
+    <span className="pill skip" title="Fewer than 20 usable samples: a short straight, or flat out through curves. Shown, but not counted in the headline.">
+      Short · low confidence
+    </span>
+  ) : null;
   if (s.clipping)
     return (
+      <>
+        {short}{' '}
       <span className="pill clip" title={`Power fell more than ${thr.toFixed(0)} kW from the first half to the second`}>
         Clipping
       </span>
+      </>
     );
+  if (short) return short;
   if (s.low_power)
     return (
       <span className="pill low" title="No late fade, but power was low all the way: the battery may already have been empty">

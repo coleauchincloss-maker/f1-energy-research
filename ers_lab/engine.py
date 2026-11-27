@@ -28,6 +28,7 @@ DEFAULTS = {
     "min_drag_samples": 40,   # fewer clean samples than this -> drag area marked unreliable
     "max_drag_spread": 1.25,  # straights' own drag areas differ by more than this ratio -> unreliable
     "spread_min_samples": 20, # straights with fewer samples are left out of that check
+    "min_confident_samples": 20,  # fewer usable samples -> verdict shown but left out of the headline
     "mguk_kw": None,          # MGU-K power for the season; sets the two defaults below
     "clip_threshold_kw": None,  # late-minus-early drop that counts as clipping (default 0.25 x MGU-K, else 50)
     "low_power_gap_kw": None,   # this far below the lap's best power gets a note (default 0.5 x MGU-K, else 100)
@@ -217,6 +218,7 @@ def analyze(t, speed, throttle, brake, params=None, corners=None):
     min_drag_samples = int(_param(params, "min_drag_samples"))
     max_spread = float(_param(params, "max_drag_spread"))
     spread_min_samples = int(_param(params, "spread_min_samples"))
+    min_conf = int(_param(params, "min_confident_samples"))
     mguk = _param(params, "mguk_kw")
     thr_kw = _param(params, "clip_threshold_kw")
     if thr_kw is None:
@@ -265,7 +267,7 @@ def analyze(t, speed, throttle, brake, params=None, corners=None):
             "status": "used",
             "n_fit": 0,
             "power_kw": None, "early_kw": None, "late_kw": None, "delta_kw": None,
-            "clipping": False, "low_power": False, "in_drag_fit": False,
+            "clipping": False, "low_power": False, "in_drag_fit": False, "confident": False,
         }
         if s0 == 0 or s1 == n - 1:
             st["status"] = "cut_by_lap_line"
@@ -381,16 +383,25 @@ def analyze(t, speed, throttle, brake, params=None, corners=None):
         for g in groups:
             g["st"]["status"] = "fit_failed"
 
-    p_best = None
+    # Confidence: a straight with few usable samples (short, or flat-out
+    # through curves) gives a noisy verdict. It keeps its verdict in the
+    # table but is left out of the headline counts, best power and worst.
+    confident = []
     for st in used:
+        st["confident"] = st["n_fit"] >= min_conf
+        if st["confident"]:
+            confident.append(st)
+
+    p_best = None
+    for st in confident:
         if p_best is None or st["power_kw"] > p_best:
             p_best = st["power_kw"]
     for st in used:
-        st["low_power"] = (not st["clipping"]) and st["power_kw"] < p_best - gap_kw
+        st["low_power"] = (not st["clipping"]) and p_best is not None and st["power_kw"] < p_best - gap_kw
 
     worst = None
     n_clip = 0
-    for st in used:
+    for st in confident:
         if st["clipping"]:
             n_clip += 1
             if worst is None or st["delta_kw"] < worst["delta_kw"]:
@@ -429,7 +440,8 @@ def analyze(t, speed, throttle, brake, params=None, corners=None):
         "drag_fit": drag,
         "p_best_kw": p_best,
         "n_straights": len(straights),
-        "n_used": len(used),
+        "n_used": len(confident),
+        "n_short": len(used) - len(confident),
         "n_clipping": n_clip,
         "worst": worst,
         "lap_length_m": lap_len,

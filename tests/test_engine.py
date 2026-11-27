@@ -63,7 +63,7 @@ def test_lap_line_straights_dropped():
 def test_summary_sentence():
     _, res = _run(2026)
     text = summary(res, "SIM · Monza 2026 Q")
-    assert text.startswith("SIM · Monza 2026 Q · clipping on 1 of 4 straights, worst −")
+    assert text.startswith("SIM · Monza 2026 Q · clipping on 1 of 3 straights, worst −")
     assert text.endswith("kW into Ascari")
 
 
@@ -120,3 +120,10 @@ def test_cda_override_skips_the_fit():
     assert res["cda"] == 1.15
     assert res["drag_fit"] == {"source": "set", "straights": 0, "samples": 0, "spread": None, "reliable": True}
     assert not any(x["in_drag_fit"] for x in res["straights"])
+
+
+def test_short_straights_are_left_out_of_the_headline():
+    _, res = _run(2026)
+    short = [s for s in res["straights"] if s["status"] == "used" and not s["confident"]]
+    assert [s["corner"] for s in short] == ["Lesmo 1"]
+    assert res["n_short"] == 1 and res["n_used"] == 3

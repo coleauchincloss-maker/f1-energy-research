@@ -1507,9 +1507,10 @@
    "spread": 1.0341563884382967,
    "reliable": true
   },
-  "p_best_kw": 759.177704276553,
+  "p_best_kw": 752.7853289451922,
   "n_straights": 6,
-  "n_used": 4,
+  "n_used": 3,
+  "n_short": 1,
   "n_clipping": 1,
   "worst": {
    "name": "Ascari",
@@ -1540,7 +1541,8 @@
     "delta_kw": null,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": false
+    "in_drag_fit": false,
+    "confident": false
    },
    {
     "index": 2,
@@ -1563,7 +1565,8 @@
     "delta_kw": 0.893576866294211,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": true
+    "in_drag_fit": true,
+    "confident": true
    },
    {
     "index": 3,
@@ -1586,7 +1589,8 @@
     "delta_kw": 3.5936960032611296,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": true
+    "in_drag_fit": true,
+    "confident": false
    },
    {
     "index": 4,
@@ -1609,7 +1613,8 @@
     "delta_kw": -157.7506475620371,
     "clipping": true,
     "low_power": false,
-    "in_drag_fit": false
+    "in_drag_fit": false,
+    "confident": true
    },
    {
     "index": 5,
@@ -1632,7 +1637,8 @@
     "delta_kw": -4.937901424866254,
     "clipping": false,
     "low_power": true,
-    "in_drag_fit": true
+    "in_drag_fit": true,
+    "confident": true
    },
    {
     "index": 6,
@@ -1655,7 +1661,8 @@
     "delta_kw": null,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": false
+    "in_drag_fit": false,
+    "confident": false
    }
   ],
   "braking": [
@@ -3727,5 +3734,5 @@
    ]
   }
  },
- "summary": "SIM \u00b7 Monza 2026 Q \u00b7 clipping on 1 of 4 straights, worst \u2212158 kW into Ascari"
+ "summary": "SIM \u00b7 Monza 2026 Q \u00b7 clipping on 1 of 3 straights, worst \u2212158 kW into Ascari"
 }

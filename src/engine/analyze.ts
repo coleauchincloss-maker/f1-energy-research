@@ -23,6 +23,7 @@ export const DEFAULTS = {
   min_drag_samples: 40,
   max_drag_spread: 1.25,
   spread_min_samples: 20,
+  min_confident_samples: 20,
   mguk_kw: null as number | null,
   clip_threshold_kw: null as number | null,
   low_power_gap_kw: null as number | null,
@@ -83,6 +84,7 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
   const minDragSamples = Math.trunc(Number(param(params, 'min_drag_samples')));
   const maxSpread = Number(param(params, 'max_drag_spread'));
   const spreadMinSamples = Math.trunc(Number(param(params, 'spread_min_samples')));
+  const minConf = Math.trunc(Number(param(params, 'min_confident_samples')));
   const mguk = param(params, 'mguk_kw');
   let thrKw = param(params, 'clip_threshold_kw');
   if (thrKw === null) thrKw = mguk !== null ? 0.25 * mguk : 50.0;
@@ -133,6 +135,7 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
       clipping: false,
       low_power: false,
       in_drag_fit: false,
+      confident: false,
     };
     if (s0 === 0 || s1 === n - 1) {
       st.status = 'cut_by_lap_line';
@@ -246,13 +249,22 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
     for (const g of groups) g.st.status = 'fit_failed';
   }
 
+  // Confidence: a straight with few usable samples (short, or flat-out
+  // through curves) gives a noisy verdict. It keeps its verdict in the
+  // table but is left out of the headline counts, best power and worst.
+  const confident: Straight[] = [];
+  for (const st of used) {
+    st.confident = st.n_fit >= minConf;
+    if (st.confident) confident.push(st);
+  }
+
   let pBest: number | null = null;
-  for (const st of used) if (pBest === null || st.power_kw! > pBest) pBest = st.power_kw;
-  for (const st of used) st.low_power = !st.clipping && st.power_kw! < pBest! - gapKw;
+  for (const st of confident) if (pBest === null || st.power_kw! > pBest) pBest = st.power_kw;
+  for (const st of used) st.low_power = !st.clipping && pBest !== null && st.power_kw! < pBest - gapKw;
 
   let worst: LapResult['worst'] = null;
   let nClip = 0;
-  for (const st of used) {
+  for (const st of confident) {
     if (st.clipping) {
       nClip += 1;
       if (worst === null || st.delta_kw! < worst.delta_kw) {
@@ -300,7 +312,8 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
     drag_fit: drag,
     p_best_kw: pBest,
     n_straights: straights.length,
-    n_used: used.length,
+    n_used: confident.length,
+    n_short: used.length - confident.length,
     n_clipping: nClip,
     worst,
     lap_length_m: lapLen,

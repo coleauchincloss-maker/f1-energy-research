@@ -1545,13 +1545,10 @@
   },
   "p_best_kw": 557.723250949861,
   "n_straights": 6,
-  "n_used": 4,
-  "n_clipping": 1,
-  "worst": {
-   "name": "Lesmo 1",
-   "corner": "Lesmo 1",
-   "delta_kw": -106.70973884126562
-  },
+  "n_used": 3,
+  "n_short": 1,
+  "n_clipping": 0,
+  "worst": null,
   "lap_length_m": 5817.763850817444,
   "lap_time_s": 92.10825609939174,
   "straights": [
@@ -1576,7 +1573,8 @@
     "delta_kw": null,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": false
+    "in_drag_fit": false,
+    "confident": false
    },
    {
     "index": 2,
@@ -1599,7 +1597,8 @@
     "delta_kw": 5.838333346224545,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": true
+    "in_drag_fit": true,
+    "confident": true
    },
    {
     "index": 3,
@@ -1622,7 +1621,8 @@
     "delta_kw": -106.70973884126562,
     "clipping": true,
     "low_power": false,
-    "in_drag_fit": false
+    "in_drag_fit": false,
+    "confident": false
    },
    {
     "index": 4,
@@ -1645,7 +1645,8 @@
     "delta_kw": 37.54909151209381,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": true
+    "in_drag_fit": true,
+    "confident": true
    },
    {
     "index": 5,
@@ -1668,7 +1669,8 @@
     "delta_kw": 29.04085464448997,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": true
+    "in_drag_fit": true,
+    "confident": true
    },
    {
     "index": 6,
@@ -1691,7 +1693,8 @@
     "delta_kw": null,
     "clipping": false,
     "low_power": false,
-    "in_drag_fit": false
+    "in_drag_fit": false,
+    "confident": false
    }
   ],
   "braking": [
@@ -3817,5 +3820,5 @@
    ]
   }
  },
- "summary": "SIM \u00b7 Monza 2026 Q \u00b7 clipping on 1 of 4 straights, worst \u2212107 kW into Lesmo 1"
+ "summary": "SIM \u00b7 Monza 2026 Q \u00b7 no clipping on any of 3 straights"
 }
