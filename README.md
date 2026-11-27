@@ -1,9 +1,28 @@
-# ERS Clipping Lab
+# Pit Wall Lab
 
-**Was that F1 car clipping?** Pick a season, race, session and driver. The app works out the car's power and drag area from speed telemetry alone,
-then tests whether power faded late on each straight: the sign of the battery running out ("clipping").
+An unofficial Formula 1 data hub: results, race charts, tyre strategy, pit stops, race control, standings, driver and team pages for every
+session since 2023, plus the **Telemetry Lab**, which works out each car's power and drag area from speed alone and tests whether the battery
+ran out on the straights ("clipping").
 
-It runs entirely in the browser on data from [OpenF1](https://openf1.org). There's no backend, and it's hosted free on GitHub Pages.
+Data comes from [OpenF1](https://openf1.org). A scheduled GitHub Action fetches each finished session once, runs the analysis, and publishes
+compact JSON with the site on GitHub Pages. There's no server, it's free to host, and pages keep working while a session is live (when
+OpenF1 blocks free access). The Telemetry Lab still loads any lap live from OpenF1.
+
+## Hub data pipeline
+
+`scripts/build-data.ts` (run by `.github/workflows/deploy.yml` every 3 hours, or on demand from the Actions tab):
+
+- fetches every finished session not yet processed, newest first, within a time budget (default 45 minutes); a full backfill of 2023–2026
+  takes several runs;
+- writes `index.json` (calendar, winners, poles), one file per session, and `season.json` per year (standings, per-driver roll-up);
+- runs the clipping analysis on every driver's fastest qualifying and sprint-qualifying lap, using air density from the session's weather;
+- saves everything as a single commit on the `data` branch (history isn't kept, so the repo doesn't grow), then rebuilds and deploys.
+
+To build data locally (it goes into `public/data/`, which the dev server serves):
+
+```bash
+npx vite-node scripts/build-data.ts -- --out public/data --years 2026-2026 --budget 15
+```
 
 ## How it works (short version)
 
@@ -34,7 +53,9 @@ src/engine/         TypeScript engine: line-for-line port of ers_lab (identical 
 src/data/           OpenF1 client (throttled queue, retries), IndexedDB cache, lap loading
 src/config/         regs.ts (car parameters per season), corners.ts (corner names)
 src/charts/         canvas charts with hover tooltips
-src/ui/             React components
+src/ui/             Telemetry Lab and How it works components
+src/hub/            hub data types, transforms, loader, router and pages
+scripts/build-data.ts  precomputes hub data from OpenF1
 .github/workflows/  test → build → deploy to GitHub Pages
 ```
 

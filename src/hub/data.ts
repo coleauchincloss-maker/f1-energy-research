@@ -28,12 +28,16 @@ export function seasonsOf(ix: HubIndex): number[] {
     .sort((a, b) => b - a);
 }
 
-/** Most recent meeting with at least one built session. */
+/** Most recent meeting with its race or qualifying processed (else any processed session). */
 export function latestMeeting(ix: HubIndex): { year: number; meeting: MeetingIndex } | null {
+  return latestWhere(ix, (m) => m.sessions.some((s) => s.built && (s.code === 'r' || s.code === 'q'))) ?? latestWhere(ix, (m) => m.sessions.some((s) => s.built));
+}
+
+function latestWhere(ix: HubIndex, ok: (m: MeetingIndex) => boolean): { year: number; meeting: MeetingIndex } | null {
   let best: { year: number; meeting: MeetingIndex } | null = null;
   for (const [y, ms] of Object.entries(ix.seasons)) {
     for (const m of ms) {
-      if (!m.sessions.some((s) => s.built)) continue;
+      if (!ok(m)) continue;
       if (!best || m.start > best.meeting.start) best = { year: Number(y), meeting: m };
     }
   }

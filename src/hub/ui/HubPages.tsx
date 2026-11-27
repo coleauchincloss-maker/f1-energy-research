@@ -91,15 +91,15 @@ function Home({ ix, year, m }: { ix: HubIndex; year: number; m: MeetingIndex }) 
       <div className="grid-2">
         {next && (
           <section className="card">
-            <h2>Next up</h2>
+            <h2>{next.m.start <= new Date().toISOString() ? 'This weekend' : 'Next up'}</h2>
             <p className="headline-sm">{next.m.name}</p>
             <p className="sub">
               {next.m.circuit} · {fmtDate(next.m.start, { weekday: 'short', day: 'numeric', month: 'long' })}
             </p>
             <ul className="plain">
               {next.m.sessions.map((s) => (
-                <li key={s.key}>
-                  <span className="num">{new Date(s.start).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span> · {s.name}
+                <li key={s.key} className={s.built ? 'done' : ''}>
+                  <span className="num">{new Date(s.start).toLocaleString(undefined, { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</span> · {s.built ? <a href={`#/race/${next.year}/${slugify(next.m.circuit)}/${s.code}`}>{s.name} ✓</a> : s.name}
                 </li>
               ))}
             </ul>

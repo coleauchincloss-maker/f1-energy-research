@@ -358,3 +358,7 @@ a.cal-card:hover { border-color: var(--text-3); }
 .cal-name { font-size: 19px; font-weight: 700; }
 .cal-circuit { font-size: 13px; color: var(--text-2); }
 .cal-result { display: flex; gap: 14px; margin-top: 6px; font-size: 14px; }
+
+a.btn { text-decoration: none; display: inline-block; color: inherit; }
+a.btn.primary { color: #fff; }
+.card .hero-title { font-size: clamp(28px, 6vw, 44px); margin: 4px 0; line-height: 1.05; font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--text); }
