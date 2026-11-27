@@ -44,6 +44,22 @@ export function cornerAfter(frac: number, corners: Corner[], maxGap = 0.08): str
   return null;
 }
 
+/** Name of the corner whose start is nearest to `frac` (wrapping), if within maxGap. */
+export function cornerNear(frac: number, corners: Corner[], maxGap = 0.04): string | null {
+  let best: string | null = null;
+  let bestGap = Infinity;
+  for (const c of corners) {
+    let gap = Math.abs(c.frac - frac);
+    if (gap > 0.5) gap = 1.0 - gap;
+    if (gap < bestGap) {
+      bestGap = gap;
+      best = c.name;
+    }
+  }
+  if (best !== null && bestGap <= maxGap) return best;
+  return null;
+}
+
 interface Group extends FitGroup {
   st: Straight;
 }
@@ -195,7 +211,7 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
     for (let i = b0; i < end + 1; i++) if (speed[i] < vlow) vlow = speed[i];
     let peak = 0.0;
     for (let i = b0; i < b1 + 1; i++) if (-a[i] > peak) peak = -a[i];
-    const name = cornerAfter(d[b0] / lapLen, corners, 0.05);
+    const name = cornerNear(d[b0] / lapLen, corners);
     braking.push({
       index: braking.length + 1,
       name: name !== null ? name : `Braking ${braking.length + 1} · ${(d[b0] / 1000.0).toFixed(1)} km`,

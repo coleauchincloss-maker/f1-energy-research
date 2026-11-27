@@ -80,3 +80,11 @@ def test_duplicate_timestamps_are_dropped():
     t = list(s["t"]); t[50] = t[49]
     res = analyze(t, s["speed"], s["throttle"], s["brake"], {"mass": 800})
     assert len(res["series"]["t"]) == len(t) - 1
+
+
+def test_corner_near_wraps():
+    from ers_lab.engine import corner_near
+    cs = [{"name": "A", "frac": 0.01}, {"name": "B", "frac": 0.5}]
+    assert corner_near(0.99, cs) == "A"
+    assert corner_near(0.47, cs) == "B"
+    assert corner_near(0.3, cs) is None

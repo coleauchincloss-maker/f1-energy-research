@@ -121,6 +121,22 @@ def corner_after(frac, corners, max_gap=0.08):
     return None
 
 
+def corner_near(frac, corners, max_gap=0.04):
+    """Name of the corner whose start is nearest to `frac` (wrapping), if within max_gap."""
+    best = None
+    best_gap = math.inf
+    for c in corners:
+        gap = abs(c["frac"] - frac)
+        if gap > 0.5:
+            gap = 1.0 - gap
+        if gap < best_gap:
+            best_gap = gap
+            best = c["name"]
+    if best is not None and best_gap <= max_gap:
+        return best
+    return None
+
+
 def fit_power(groups):
     """Least squares with one power line per straight and one shared drag area.
 
@@ -331,7 +347,7 @@ def analyze(t, speed, throttle, brake, params=None, corners=None):
         for i in range(b0, b1 + 1):
             if -a[i] > peak:
                 peak = -a[i]
-        name = corner_after(d[b0] / lap_len, corners, 0.05)
+        name = corner_near(d[b0] / lap_len, corners)
         braking.append({
             "index": len(braking) + 1,
             "name": name if name is not None else "Braking %d · %.1f km" % (len(braking) + 1, d[b0] / 1000.0),
