@@ -12,6 +12,8 @@ export interface Theme {
   text3: string;
   lapA: string;
   lapB: string;
+  s3: string;
+  muted: string;
   clip: string;
   clipBand: string;
   usedBand: string;
@@ -31,6 +33,8 @@ export function readTheme(el: Element): Theme {
     text3: v('--text-3'),
     lapA: v('--lap-a'),
     lapB: v('--lap-b'),
+    s3: v('--s3'),
+    muted: v('--muted-line'),
     clip: v('--clip'),
     clipBand: v('--clip-band'),
     usedBand: v('--used-band'),

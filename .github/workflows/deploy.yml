@@ -1,4 +1,10 @@
-# Test, build and publish to GitHub Pages.
+# Test, refresh the hub data, build and publish to GitHub Pages.
+#
+# - Every push to main: tests, then build + deploy with the current data.
+# - Every 3 hours (and on demand from the Actions tab): fetch any newly
+#   finished sessions from OpenF1 (scripts/build-data.ts), save them on the
+#   `data` branch, then build + deploy. Backfilling all seasons takes a few
+#   runs; each run stops after its time budget and the next one carries on.
 # One-time setup: repo Settings → Pages → Source: "GitHub Actions".
 name: Test and deploy
 
@@ -6,16 +12,22 @@ on:
   push:
     branches: [main]
   pull_request:
+  schedule:
+    - cron: '17 */3 * * *'
   workflow_dispatch:
+    inputs:
+      budget:
+        description: Minutes to spend fetching data
+        default: '45'
 
 permissions:
-  contents: read
+  contents: write
   pages: write
   id-token: write
 
 concurrency:
   group: pages-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   test:
@@ -37,8 +49,72 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: TypeScript tests (engine parity, CSV, URL hash)
+      - name: TypeScript tests
         run: npm test
+      - name: Type check
+        run: npm run typecheck
+
+  data:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Get saved data
+        run: |
+          if git ls-remote --exit-code --heads origin data >/dev/null; then
+            git fetch --depth 1 origin data
+            mkdir -p public/data
+            git --work-tree=public/data checkout origin/data -- .
+            git reset -q
+          fi
+      - name: Fetch new sessions from OpenF1
+        run: npx vite-node scripts/build-data.ts -- --out public/data --budget ${{ github.event.inputs.budget || '45' }}
+      - name: Save data (single commit on the data branch)
+        run: |
+          cd public/data
+          git init -q -b data
+          git config user.name "pit-wall-lab-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Hub data $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" data
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hub-data
+          path: public/data
+          retention-days: 1
+
+  build:
+    if: always() && needs.test.result == 'success' && needs.data.result != 'failure'
+    needs: [test, data]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Get data
+        run: |
+          if git ls-remote --exit-code --heads origin data >/dev/null; then
+            git fetch --depth 1 origin data
+            mkdir -p public/data
+            git --work-tree=public/data checkout origin/data -- .
+            git reset -q
+          fi
+      - uses: actions/download-artifact@v4
+        if: needs.data.result == 'success'
+        with:
+          name: hub-data
+          path: public/data
       - name: Build
         run: npm run build
         env:
@@ -49,8 +125,8 @@ jobs:
           path: dist
 
   deploy:
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: test
+    if: always() && needs.build.result == 'success' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    needs: build
     runs-on: ubuntu-latest
     environment:
       name: github-pages

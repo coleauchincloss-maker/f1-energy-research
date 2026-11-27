@@ -3,7 +3,7 @@
 import { useMemo, useState, type PointerEvent } from 'react';
 import { ticks, useCanvas, type Theme } from './useCanvas';
 
-export type Role = 'lapA' | 'lapB' | 'clip' | 'text2';
+export type Role = 'lapA' | 'lapB' | 's3' | 'clip' | 'text2' | 'muted';
 
 export interface LineSeries {
   id: string;
@@ -38,9 +38,13 @@ interface Props {
   /** horizontal reference line */
   refLine?: { y: number; label: string };
   ariaLabel: string;
+  /** larger values lower down (race positions) */
+  invertY?: boolean;
+  yMax?: number;
 }
 
 const PAD = { l: 46, r: 12, t: 10, b: 34 };
+export const ROLE_VAR: Record<Role, string> = { lapA: 'lap-a', lapB: 'lap-b', s3: 's3', clip: 'clip', text2: 'text-2', muted: 'text-3' };
 const LANES_PAD = 36;
 
 function nearestIndex(xs: number[], x: number): number {
@@ -79,9 +83,10 @@ export function LineChart(p: Props) {
     }
     if (!Number.isFinite(x0)) return null;
     if (p.yMin !== undefined) y0 = Math.min(p.yMin, y0);
+    if (p.yMax !== undefined) y1 = Math.max(p.yMax, y1);
     const padY = (y1 - y0) * 0.06 || 1;
-    return { x0, x1, y0: p.yMin !== undefined ? y0 : y0 - padY, y1: y1 + padY };
-  }, [p.series, p.refLine, p.yMin]);
+    return { x0, x1, y0: p.yMin !== undefined ? y0 : y0 - padY, y1: p.yMax !== undefined ? y1 : y1 + padY };
+  }, [p.series, p.refLine, p.yMin, p.yMax]);
 
   const draw = (ctx: CanvasRenderingContext2D, w: number, h: number, th: Theme) => {
     if (!dom) return;
@@ -89,8 +94,9 @@ export function LineChart(p: Props) {
     const ph = h - PAD.t - PAD.b;
     const top = (p.bands ?? []).some((b) => b.lane !== undefined) ? LANES_PAD : 0;
     const X = (x: number) => PAD.l + ((x - dom.x0) / (dom.x1 - dom.x0 || 1)) * pw;
-    const Y = (y: number) => PAD.t + top + (1 - (y - dom.y0) / (dom.y1 - dom.y0 || 1)) * (ph - top);
-    const color = (r: Role) => (r === 'text2' ? th.text2 : th[r]);
+    const frac = (y: number) => (y - dom.y0) / (dom.y1 - dom.y0 || 1);
+    const Y = (y: number) => PAD.t + top + (p.invertY ? frac(y) : 1 - frac(y)) * (ph - top);
+    const color = (r: Role) => (r === 'text2' ? th.text2 : r === 'muted' ? th.muted : th[r]);
 
     // bands: full-height shading for one lap; thin labelled strips per lap when comparing
     const laneH = 15;
@@ -174,7 +180,7 @@ export function LineChart(p: Props) {
     for (const s of p.series) {
       ctx.strokeStyle = color(s.role);
       ctx.fillStyle = color(s.role);
-      ctx.lineWidth = 2;
+      ctx.lineWidth = s.role === 'muted' ? 1.25 : 2;
       ctx.lineJoin = 'round';
       ctx.setLineDash(s.dashed ? [6, 4] : []);
       ctx.beginPath();
@@ -212,6 +218,7 @@ export function LineChart(p: Props) {
       ctx.lineTo(hx + 0.5, PAD.t + ph);
       ctx.stroke();
       for (const s of p.series) {
+        if (s.role === 'muted') continue;
         const i = nearestIndex(s.x, hoverX);
         const y = i >= 0 ? s.y[i] : null;
         if (y === null) continue;
@@ -240,13 +247,16 @@ export function LineChart(p: Props) {
 
   let tip: JSX.Element | null = null;
   if (hoverX !== null && dom && width > 0) {
+    const anyBright = p.series.some((s) => s.role !== 'muted');
     const rows = p.series
+      .filter((s) => !anyBright || s.role !== 'muted')
       .map((s) => {
         const i = nearestIndex(s.x, hoverX);
         const y = i >= 0 ? s.y[i] : null;
         return { s, y };
       })
-      .filter((r) => r.y !== null);
+      .filter((r) => r.y !== null)
+      .slice(0, 8);
     const band = (p.bands ?? []).find((b) => hoverX >= b.x0 && hoverX <= b.x1);
     const pw = width - PAD.l - PAD.r;
     const left = PAD.l + ((hoverX - dom.x0) / (dom.x1 - dom.x0)) * pw;
@@ -259,7 +269,7 @@ export function LineChart(p: Props) {
         {rows.length === 0 && <div className="tt-row">no data here</div>}
         {rows.map(({ s, y }) => (
           <div className="tt-row" key={s.id}>
-            <i style={{ background: `var(--${s.role === 'lapA' ? 'lap-a' : s.role === 'lapB' ? 'lap-b' : s.role === 'clip' ? 'clip' : 'text-2'})` }} />
+            <i style={{ background: `var(--${ROLE_VAR[s.role]})` }} />
             {s.label}: <span className="num">{yFmt(y!)}</span>
             {p.yUnit ? ` ${p.yUnit}` : ''}
           </div>

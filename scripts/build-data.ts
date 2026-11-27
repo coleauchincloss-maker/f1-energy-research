@@ -229,7 +229,7 @@ async function main() {
   let built = 0;
   for (const job of todo) {
     if (Date.now() - STARTED > BUDGET_MS || built >= MAX_SESSIONS) {
-      log('Time budget used; the next run will carry on.');
+      log(built >= MAX_SESSIONS ? 'Session limit reached.' : 'Time budget used; the next run will carry on.');
       break;
     }
     const label = `${job.s.year} ${job.m.meeting_name} ${job.s.session_name} (${job.s.session_key})`;
@@ -238,6 +238,7 @@ async function main() {
       const data = await buildSession(job.s, job.m, job.code);
       write(join(OUT, String(job.s.year), `${job.s.session_key}.json`), data);
       built++;
+      finish(index, indexPath); // keep the site usable while a long backfill runs
     } catch (e) {
       if (e instanceof Stop) {
         log(e.message);
@@ -247,7 +248,13 @@ async function main() {
     }
   }
 
-  // Headlines and season roll-ups from whatever is on disk.
+  finish(index, indexPath);
+  log(`done: built ${built}, ${todo.length - built} left`);
+}
+
+
+/** Headlines, season roll-ups and the index, from whatever is on disk. */
+function finish(index: HubIndex, indexPath: string) {
   for (const [year, meetings] of Object.entries(index.seasons)) {
     const dir = join(OUT, year);
     const byKey = new Map<number, SessionData>();
@@ -267,7 +274,6 @@ async function main() {
   index.updated = new Date().toISOString();
   index.v = DATA_VERSION;
   write(indexPath, index);
-  log(`done: built ${built}, ${todo.length - built} left`);
 }
 
 main().catch((e) => {
