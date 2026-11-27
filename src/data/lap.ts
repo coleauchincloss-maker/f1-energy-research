@@ -101,13 +101,21 @@ export async function listDrivers(s: Session, onStatus?: Status): Promise<Driver
     .sort((a, b) => a.driver_number - b.driver_number);
 }
 
-export async function listLaps(s: Session, driver: number, onStatus?: Status): Promise<Lap[]> {
-  const rows = await get<Lap[]>(
-    'laps',
-    { session_key: s.session_key, driver_number: driver },
-    { ttlMs: ttlForSession(s), onStatus },
-  );
-  return rows.sort((a, b) => a.lap_number - b.lap_number);
+/** Every driver's laps in a session (one request, ~150 KB, cached). */
+export async function listSessionLaps(s: Session, onStatus?: Status): Promise<Lap[]> {
+  const rows = await get<Lap[]>('laps', { session_key: s.session_key }, { ttlMs: ttlForSession(s), onStatus });
+  return rows.sort((a, b) => a.driver_number - b.driver_number || a.lap_number - b.lap_number);
+}
+
+export function lapsOf(all: Lap[], driver: number): Lap[] {
+  return all.filter((l) => l.driver_number === driver);
+}
+
+/** Driver numbers ordered by their best lap (no time = last). */
+export function driversByPace(all: Lap[], drivers: Driver[]): { driver: Driver; best: Lap | null }[] {
+  return drivers
+    .map((d) => ({ driver: d, best: fastestLap(lapsOf(all, d.driver_number)) }))
+    .sort((a, b) => (a.best?.lap_duration ?? 1e9) - (b.best?.lap_duration ?? 1e9));
 }
 
 /** Laps with a time and a start, not an out-lap. */
@@ -183,7 +191,7 @@ export async function loadLapRef(ref: LapRef, onStatus?: Status): Promise<Loaded
   const drivers = await listDrivers(session, onStatus);
   const driver = drivers.find((d) => d.driver_number === ref.driver);
   if (!driver) throw new Error(`Car #${ref.driver} didn't take part in that session.`);
-  const laps = await listLaps(session, ref.driver, onStatus);
+  const laps = lapsOf(await listSessionLaps(session, onStatus), ref.driver);
   const fastest = fastestLap(laps);
   const lap = ref.lap === null ? fastest : laps.find((l) => l.lap_number === ref.lap) ?? null;
   if (!lap) throw new Error(ref.lap === null ? `${driver.name_acronym} has no timed lap in that session.` : `${driver.name_acronym} has no lap ${ref.lap} in that session.`);

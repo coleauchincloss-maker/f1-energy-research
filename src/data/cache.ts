@@ -49,6 +49,21 @@ export async function cacheGet<T>(url: string): Promise<T | undefined> {
   });
 }
 
+/** Read even an expired entry (used to explain failures while OpenF1 is unreachable). */
+export async function cacheGetStale<T>(url: string): Promise<T | undefined> {
+  const db = await open();
+  if (!db) return undefined;
+  return new Promise((resolve) => {
+    try {
+      const req = db.transaction(STORE, 'readonly').objectStore(STORE).get(url);
+      req.onsuccess = () => resolve((req.result as Entry | undefined)?.data as T | undefined);
+      req.onerror = () => resolve(undefined);
+    } catch {
+      resolve(undefined);
+    }
+  });
+}
+
 export async function cachePut(url: string, data: unknown, ttlMs: number | null): Promise<void> {
   const db = await open();
   if (!db) return;
