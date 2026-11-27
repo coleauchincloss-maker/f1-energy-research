@@ -1,0 +1,96 @@
+// Shapes shared by the engine and the UI. Field names match the Python
+// package (ers_lab/engine.py) exactly so results can be compared one-to-one.
+
+export interface LapSamples {
+  /** Seconds from the start of the lap. */
+  t: number[];
+  /** km/h */
+  speed: number[];
+  /** % (0–100; OpenF1 sometimes reports up to 104) */
+  throttle: number[];
+  /** 0 or 100 (OpenF1), or 0/1 */
+  brake: number[];
+}
+
+export interface Corner {
+  name: string;
+  /** Lap-distance fraction (0–1) where the corner starts. */
+  frac: number;
+}
+
+export interface AnalyzeParams {
+  mass?: number;
+  rho?: number;
+  smooth_window?: number;
+  min_speed_kmh?: number;
+  min_duration_s?: number;
+  full_throttle?: number;
+  min_fit_samples?: number;
+  mguk_kw?: number | null;
+  clip_threshold_kw?: number | null;
+  low_power_gap_kw?: number | null;
+}
+
+export type StraightStatus = 'used' | 'cut_by_lap_line' | 'too_few_fast_samples' | 'fit_failed';
+
+export interface Straight {
+  index: number;
+  name: string;
+  corner: string | null;
+  i_start: number;
+  i_end: number;
+  t_start: number;
+  t_end: number;
+  d_start: number;
+  d_end: number;
+  length_m: number;
+  entry_kmh: number;
+  max_kmh: number;
+  status: StraightStatus;
+  n_fit: number;
+  power_kw: number | null;
+  early_kw: number | null;
+  late_kw: number | null;
+  delta_kw: number | null;
+  clipping: boolean;
+  low_power: boolean;
+  in_drag_fit: boolean;
+}
+
+export interface BrakingZone {
+  index: number;
+  name: string;
+  corner: string | null;
+  t_start: number;
+  d_start: number;
+  entry_kmh: number;
+  min_kmh: number;
+  peak_decel_g: number;
+  distance_m: number;
+  duration_s: number;
+}
+
+export interface LapResult {
+  params: Required<Omit<AnalyzeParams, 'mguk_kw' | 'clip_threshold_kw' | 'low_power_gap_kw'>> & {
+    clip_threshold_kw: number;
+    low_power_gap_kw: number;
+  };
+  cda: number | null;
+  p_best_kw: number | null;
+  n_straights: number;
+  n_used: number;
+  n_clipping: number;
+  worst: { name: string; corner: string | null; delta_kw: number } | null;
+  lap_length_m: number;
+  lap_time_s: number;
+  straights: Straight[];
+  braking: BrakingZone[];
+  series: {
+    t: number[];
+    d: number[];
+    speed_kmh: number[];
+    speed_smooth_kmh: number[];
+    accel: number[];
+    power_kw: (number | null)[];
+  };
+}

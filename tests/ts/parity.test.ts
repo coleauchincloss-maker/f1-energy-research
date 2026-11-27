@@ -1,0 +1,53 @@
+// Engine parity: the TypeScript engine must reproduce the Python package's
+// golden fixtures (fixtures/*.json, from scripts/make_fixtures.py) to 6
+// significant figures — both the simulated lap itself and its analysis.
+import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { analyze, simulate, summary, type SimParams } from '../../src/engine';
+
+const SIG = 6;
+
+function sameTo6(a: number, b: number): boolean {
+  if (a === b) return true;
+  const scale = Math.max(Math.abs(a), Math.abs(b));
+  // Agreement to 6 significant figures, with an absolute floor for values near zero.
+  return Math.abs(a - b) <= 0.5 * Math.pow(10, -SIG + 1) * scale || Math.abs(a - b) < 1e-9;
+}
+
+/** Walk both structures and list every place they differ. */
+function diff(py: unknown, ts: unknown, path = '$', out: string[] = []): string[] {
+  if (out.length > 20) return out;
+  if (typeof py === 'number' && typeof ts === 'number') {
+    if (!sameTo6(py, ts)) out.push(`${path}: python=${py} ts=${ts}`);
+  } else if (Array.isArray(py) && Array.isArray(ts)) {
+    if (py.length !== ts.length) out.push(`${path}: length python=${py.length} ts=${ts.length}`);
+    else py.forEach((v, i) => diff(v, ts[i], `${path}[${i}]`, out));
+  } else if (py && ts && typeof py === 'object' && typeof ts === 'object') {
+    const keys = new Set([...Object.keys(py as object), ...Object.keys(ts as object)]);
+    for (const k of keys) diff((py as Record<string, unknown>)[k], (ts as Record<string, unknown>)[k], `${path}.${k}`, out);
+  } else if (py !== ts) {
+    out.push(`${path}: python=${JSON.stringify(py)} ts=${JSON.stringify(ts)}`);
+  }
+  return out;
+}
+
+for (const year of [2025, 2026]) {
+  const fx = JSON.parse(readFileSync(new URL(`../../fixtures/sim_${year}_seed7.json`, import.meta.url), 'utf8'));
+
+  describe(`parity, simulated ${year} lap (seed 7)`, () => {
+    it('simulator reproduces the Python lap', () => {
+      const sim = simulate(fx.sim_params as SimParams);
+      expect(diff(fx.sim, sim)).toEqual([]);
+    });
+
+    it('engine reproduces the Python analysis', () => {
+      const res = analyze(fx.sim.samples, fx.analyze_params, fx.sim.corners);
+      expect(diff(fx.result, res)).toEqual([]);
+    });
+
+    it('summary sentence matches', () => {
+      const res = analyze(fx.sim.samples, fx.analyze_params, fx.sim.corners);
+      expect(summary(res, `SIM · Monza ${year} Q`)).toBe(fx.summary);
+    });
+  });
+}
