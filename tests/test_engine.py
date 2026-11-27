@@ -1,0 +1,82 @@
+import pytest
+
+from ers_lab.engine import analyze, smooth, derivative, fit_power, runs, summary, corner_after
+from ers_lab.sim import simulate, PRESETS
+
+
+def _run(year, seed=7):
+    p = dict(PRESETS[year]); p["seed"] = seed
+    sim = simulate(p)
+    s = sim["samples"]
+    res = analyze(s["t"], s["speed"], s["throttle"], s["brake"],
+                  {"mass": p["mass"], "rho": p["rho"], "mguk_kw": p["p_k_kw"]}, sim["corners"])
+    return sim, res
+
+
+def test_smooth_and_derivative():
+    assert smooth([0, 0, 3, 0, 0], 3) == [0, 1, 1, 1, 0]
+    assert derivative([0, 1, 2], [0, 2, 4]) == [2, 2, 2]
+
+
+def test_runs():
+    assert runs([True, True, False, True]) == [[0, 1], [3, 3]]
+
+
+def test_fit_power_recovers_exact_line():
+    # y = P_j - c*x with c = 1.2 and two straights.
+    g1 = {"x": [1.0, 2.0, 3.0], "y": [700 - 1.2 * 1, 700 - 1.2 * 2, 700 - 1.2 * 3]}
+    g2 = {"x": [2.0, 4.0], "y": [500 - 1.2 * 2, 500 - 1.2 * 4]}
+    c, p = fit_power([g1, g2])
+    assert c == pytest.approx(1.2)
+    assert p == pytest.approx([700, 500])
+
+
+@pytest.mark.parametrize("seed", [7, 1, 2, 3])
+def test_finds_known_drag_and_power(seed):
+    for year in (2025, 2026):
+        sim, res = _run(year, seed)
+        assert res["cda"] == pytest.approx(sim["truth"]["cda"], rel=0.05)
+        assert res["p_best_kw"] == pytest.approx(sim["truth"]["p_full_kw"], rel=0.05)
+
+
+def test_2025_late_clip_into_parabolica():
+    _, res = _run(2025)
+    clipped = [s["corner"] for s in res["straights"] if s["clipping"]]
+    assert clipped == ["Parabolica"]
+
+
+def test_2026_clip_and_early_depletion():
+    _, res = _run(2026)
+    by = {s["corner"]: s for s in res["straights"] if s["status"] == "used"}
+    assert by["Ascari"]["clipping"]
+    assert not by["Roggia"]["clipping"]
+    # Battery emptied at the very start of the straight: no fade, but flagged low.
+    assert not by["Parabolica"]["clipping"] and by["Parabolica"]["low_power"]
+
+
+def test_lap_line_straights_dropped():
+    _, res = _run(2026)
+    first, last = res["straights"][0], res["straights"][-1]
+    assert first["status"] == "cut_by_lap_line" and last["status"] == "cut_by_lap_line"
+
+
+def test_summary_sentence():
+    _, res = _run(2026)
+    text = summary(res, "SIM · Monza 2026 Q")
+    assert text.startswith("SIM · Monza 2026 Q · clipping on 1 of 4 straights, worst −")
+    assert text.endswith("kW into Ascari")
+
+
+def test_corner_after_wraps():
+    cs = [{"name": "A", "frac": 0.05}, {"name": "B", "frac": 0.5}]
+    assert corner_after(0.45, cs) == "B"
+    assert corner_after(0.99, cs) == "A"
+    assert corner_after(0.2, cs) is None
+
+
+def test_duplicate_timestamps_are_dropped():
+    sim, _ = _run(2025)
+    s = sim["samples"]
+    t = list(s["t"]); t[50] = t[49]
+    res = analyze(t, s["speed"], s["throttle"], s["brake"], {"mass": 800})
+    assert len(res["series"]["t"]) == len(t) - 1

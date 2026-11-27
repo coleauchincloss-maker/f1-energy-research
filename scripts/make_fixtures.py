@@ -1,0 +1,45 @@
+"""Write golden fixtures for the TypeScript parity tests.
+
+Runs the Python simulator and engine on the 2025 and 2026 presets (seed 7) and
+saves inputs plus outputs to fixtures/. Run from the repo root:
+
+    python scripts/make_fixtures.py
+"""
+import json
+import os
+import sys
+
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
+
+from ers_lab.engine import analyze, summary  # noqa: E402
+from ers_lab.sim import PRESETS, simulate  # noqa: E402
+
+OUT = os.path.join(os.path.dirname(__file__), "..", "fixtures")
+
+
+def main():
+    os.makedirs(OUT, exist_ok=True)
+    for year in (2025, 2026):
+        p = dict(PRESETS[year])
+        p["seed"] = 7
+        sim = simulate(p)
+        s = sim["samples"]
+        params = {"mass": p["mass"], "rho": p["rho"], "mguk_kw": p["p_k_kw"]}
+        res = analyze(s["t"], s["speed"], s["throttle"], s["brake"], params, sim["corners"])
+        doc = {
+            "generated_by": "scripts/make_fixtures.py",
+            "year": year,
+            "sim_params": p,
+            "sim": sim,
+            "analyze_params": params,
+            "result": res,
+            "summary": summary(res, "SIM · Monza %d Q" % year),
+        }
+        path = os.path.join(OUT, "sim_%d_seed7.json" % year)
+        with open(path, "w") as f:
+            json.dump(doc, f, indent=1, allow_nan=False)
+        print("wrote", path, "-", doc["summary"])
+
+
+if __name__ == "__main__":
+    main()

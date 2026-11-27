@@ -1,0 +1,378 @@
+"""ERS Clipping Lab analysis engine.
+
+From speed telemetry alone, estimate the car's drag area (C_dA) and the power on
+each straight using the power balance
+
+    P = m*a*v + 0.5*rho*C_dA*v^3
+
+then test whether power fades late on each straight: the sign of the battery
+running out ("clipping").
+
+Written in plain Python loops on purpose: src/engine/*.ts repeats every
+operation in the same order, so both give the same numbers.
+"""
+import math
+
+G = 9.81
+
+DEFAULTS = {
+    "mass": 800.0,            # kg, car + driver + fuel (see src/config/regs.ts)
+    "rho": 1.18,              # kg/m^3, air density
+    "smooth_window": 5,       # samples, centred moving average (odd)
+    "min_speed_kmh": 180.0,   # samples slower than this are not used in the fit
+    "min_duration_s": 3.0,    # shortest full-throttle run that counts as a straight
+    "full_throttle": 98.0,    # throttle % that counts as flat out
+    "min_fit_samples": 6,     # fewer usable samples than this and the straight is skipped
+    "mguk_kw": None,          # MGU-K power for the season; sets the two defaults below
+    "clip_threshold_kw": None,  # late-minus-early drop that counts as clipping (default 0.25 x MGU-K, else 50)
+    "low_power_gap_kw": None,   # this far below the lap's best power gets a note (default 0.5 x MGU-K, else 100)
+}
+
+
+def _param(params, key):
+    if params is not None and key in params and params[key] is not None:
+        return params[key]
+    return DEFAULTS[key]
+
+
+def clean(t, speed, throttle, brake):
+    """Drop samples whose time does not move forward (OpenF1 has occasional repeats)."""
+    ot, os_, oth, ob = [], [], [], []
+    last = -math.inf
+    for i in range(len(t)):
+        if t[i] > last:
+            ot.append(float(t[i]))
+            os_.append(float(speed[i]))
+            oth.append(float(throttle[i]))
+            ob.append(float(brake[i]))
+            last = t[i]
+    return ot, os_, oth, ob
+
+
+def smooth(x, window):
+    """Centred moving average; the window shrinks symmetrically near the ends."""
+    n = len(x)
+    h = window // 2
+    out = [0.0] * n
+    for i in range(n):
+        k = min(h, i, n - 1 - i)
+        s = 0.0
+        for j in range(i - k, i + k + 1):
+            s += x[j]
+        out[i] = s / (2 * k + 1)
+    return out
+
+
+def derivative(t, x):
+    """Central differences inside, one-sided at the ends."""
+    n = len(x)
+    out = [0.0] * n
+    if n < 2:
+        return out
+    for i in range(n):
+        if i == 0:
+            out[i] = (x[1] - x[0]) / (t[1] - t[0])
+        elif i == n - 1:
+            out[i] = (x[n - 1] - x[n - 2]) / (t[n - 1] - t[n - 2])
+        else:
+            out[i] = (x[i + 1] - x[i - 1]) / (t[i + 1] - t[i - 1])
+    return out
+
+
+def distance(t, v):
+    """Cumulative distance (m) by the trapezoid rule."""
+    n = len(v)
+    d = [0.0] * n
+    for i in range(1, n):
+        d[i] = d[i - 1] + 0.5 * (v[i] + v[i - 1]) * (t[i] - t[i - 1])
+    return d
+
+
+def runs(flags):
+    """[start, end] index pairs (inclusive) of consecutive True values."""
+    out = []
+    i = 0
+    n = len(flags)
+    while i < n:
+        if not flags[i]:
+            i += 1
+            continue
+        a = i
+        while i + 1 < n and flags[i + 1]:
+            i += 1
+        out.append([a, i])
+        i += 1
+    return out
+
+
+def corner_after(frac, corners, max_gap=0.08):
+    """Name of the first corner starting at or after `frac` (wrapping the lap line)."""
+    best = None
+    best_gap = math.inf
+    for c in corners:
+        gap = c["frac"] - frac
+        if gap < -0.02:
+            gap += 1.0
+        if gap < best_gap:
+            best_gap = gap
+            best = c["name"]
+    if best is not None and best_gap <= max_gap:
+        return best
+    return None
+
+
+def fit_power(groups):
+    """Least squares with one power line per straight and one shared drag area.
+
+    For sample i on straight j:  m*a_i*v_i = P_j - C_dA * (0.5*rho*v_i^3).
+    Written y_i + c*x_i = P_j, removing each straight's own mean leaves a single
+    slope, c = C_dA.  Returns (c, [P_j]) in watts, or (None, None).
+    """
+    sxx = 0.0
+    sxy = 0.0
+    means = []
+    for g in groups:
+        n = len(g["x"])
+        mx = 0.0
+        my = 0.0
+        for k in range(n):
+            mx += g["x"][k]
+            my += g["y"][k]
+        mx /= n
+        my /= n
+        means.append((mx, my))
+        for k in range(n):
+            dx = g["x"][k] - mx
+            sxx += dx * dx
+            sxy += dx * (g["y"][k] - my)
+    if sxx <= 0.0:
+        return None, None
+    c = -sxy / sxx
+    powers = []
+    for (mx, my) in means:
+        powers.append(my + c * mx)
+    return c, powers
+
+
+def _halves(g, c, t):
+    """Mean power (W) over the first and second half (by time) of a straight's fit samples."""
+    idx = g["idx"]
+    t_mid = 0.5 * (t[idx[0]] + t[idx[len(idx) - 1]])
+    se = 0.0
+    ne = 0
+    sl = 0.0
+    nl = 0
+    for k in range(len(idx)):
+        pk = g["y"][k] + c * g["x"][k]
+        if t[idx[k]] < t_mid:
+            se += pk
+            ne += 1
+        else:
+            sl += pk
+            nl += 1
+    return se / ne, sl / nl
+
+
+def analyze(t, speed, throttle, brake, params=None, corners=None):
+    """Analyse one lap.
+
+    t: seconds from the lap start; speed: km/h; throttle: %; brake: 0/100 or 0/1.
+    corners: optional [{"name", "frac"}] where frac is the lap-distance fraction
+    at which each corner starts. Returns plain dicts/lists of floats.
+    """
+    corners = corners or []
+    mass = float(_param(params, "mass"))
+    rho = float(_param(params, "rho"))
+    window = int(_param(params, "smooth_window"))
+    if window < 1:
+        window = 1
+    if window % 2 == 0:
+        window += 1
+    vmin = float(_param(params, "min_speed_kmh"))
+    min_dur = float(_param(params, "min_duration_s"))
+    full = float(_param(params, "full_throttle"))
+    min_fit = int(_param(params, "min_fit_samples"))
+    mguk = _param(params, "mguk_kw")
+    thr_kw = _param(params, "clip_threshold_kw")
+    if thr_kw is None:
+        thr_kw = 0.25 * mguk if mguk is not None else 50.0
+    thr_kw = float(thr_kw)
+    gap_kw = _param(params, "low_power_gap_kw")
+    if gap_kw is None:
+        gap_kw = 0.5 * mguk if mguk is not None else 100.0
+    gap_kw = float(gap_kw)
+
+    t, speed, throttle, brake = clean(t, speed, throttle, brake)
+    n = len(t)
+    if n < 10:
+        raise ValueError("Not enough telemetry samples to analyse this lap.")
+
+    v = [s / 3.6 for s in speed]
+    vs = smooth(v, window)
+    a = derivative(t, vs)
+    d = distance(t, v)
+    lap_len = d[n - 1]
+    trim = window // 2 + 1  # samples at each end of a run touched by smoothing/derivative
+
+    flat = [throttle[i] >= full and brake[i] < 1.0 for i in range(n)]
+    straights = []
+    groups = []
+    for (s0, s1) in runs(flat):
+        dur = t[s1] - t[s0]
+        if dur < min_dur:
+            continue
+        idx = len(straights) + 1
+        length = d[s1] - d[s0]
+        v_max = 0.0
+        for i in range(s0, s1 + 1):
+            if speed[i] > v_max:
+                v_max = speed[i]
+        name = corner_after(d[s1] / lap_len, corners)
+        st = {
+            "index": idx,
+            "name": name if name is not None else "Straight %d · %.1f km" % (idx, length / 1000.0),
+            "corner": name,
+            "i_start": s0, "i_end": s1,
+            "t_start": t[s0], "t_end": t[s1],
+            "d_start": d[s0], "d_end": d[s1],
+            "length_m": length,
+            "entry_kmh": speed[s0], "max_kmh": v_max,
+            "status": "used",
+            "n_fit": 0,
+            "power_kw": None, "early_kw": None, "late_kw": None, "delta_kw": None,
+            "clipping": False, "low_power": False, "in_drag_fit": False,
+        }
+        if s0 == 0 or s1 == n - 1:
+            st["status"] = "cut_by_lap_line"
+            straights.append(st)
+            continue
+        fit_idx = []
+        for i in range(s0 + trim, s1 - trim + 1):
+            if vs[i] * 3.6 >= vmin:
+                fit_idx.append(i)
+        st["n_fit"] = len(fit_idx)
+        if len(fit_idx) < min_fit:
+            st["status"] = "too_few_fast_samples"
+            straights.append(st)
+            continue
+        x = [0.5 * rho * vs[i] * vs[i] * vs[i] for i in fit_idx]
+        y = [mass * a[i] * vs[i] for i in fit_idx]
+        groups.append({"x": x, "y": y, "idx": fit_idx, "st": st})
+        straights.append(st)
+
+    # Drag fit, two passes. A straight that clips loses power late, which the
+    # fit would otherwise read as extra drag. So: fit on every straight, test
+    # each for a late fade, refit leaving out straights fading by more than
+    # half the threshold, and repeat until the set stops changing (max 4).
+    cda = None
+    keep = list(range(len(groups)))
+    for _ in range(4):
+        c, _p = fit_power([groups[j] for j in keep])
+        if c is None:
+            break
+        cda = c
+        nk = []
+        for j in range(len(groups)):
+            early, late = _halves(groups[j], cda, t)
+            if late - early >= -0.5 * thr_kw * 1000.0:
+                nk.append(j)
+        if len(nk) == 0 or nk == keep:
+            break
+        keep = nk
+
+    p_series = [None] * n
+    used = []
+    if cda is not None:
+        for j, g in enumerate(groups):
+            st = g["st"]
+            idx = g["idx"]
+            total = 0.0
+            for k in range(len(idx)):
+                pk = g["y"][k] + cda * g["x"][k]
+                p_series[idx[k]] = pk / 1000.0
+                total += pk
+            early, late = _halves(g, cda, t)
+            st["power_kw"] = total / len(idx) / 1000.0
+            st["early_kw"] = early / 1000.0
+            st["late_kw"] = late / 1000.0
+            st["delta_kw"] = st["late_kw"] - st["early_kw"]
+            st["clipping"] = st["delta_kw"] < -thr_kw
+            st["in_drag_fit"] = j in keep
+            used.append(st)
+    else:
+        for g in groups:
+            g["st"]["status"] = "fit_failed"
+
+    p_best = None
+    for st in used:
+        if p_best is None or st["power_kw"] > p_best:
+            p_best = st["power_kw"]
+    for st in used:
+        st["low_power"] = (not st["clipping"]) and st["power_kw"] < p_best - gap_kw
+
+    worst = None
+    n_clip = 0
+    for st in used:
+        if st["clipping"]:
+            n_clip += 1
+            if worst is None or st["delta_kw"] < worst["delta_kw"]:
+                worst = {"name": st["name"], "corner": st["corner"], "delta_kw": st["delta_kw"]}
+
+    braking = []
+    for (b0, b1) in runs([brake[i] >= 1.0 for i in range(n)]):
+        end = b1
+        while end + 1 < n and throttle[end + 1] < full:
+            end += 1
+        vlow = speed[b0]
+        for i in range(b0, end + 1):
+            if speed[i] < vlow:
+                vlow = speed[i]
+        peak = 0.0
+        for i in range(b0, b1 + 1):
+            if -a[i] > peak:
+                peak = -a[i]
+        name = corner_after(d[b0] / lap_len, corners, 0.05)
+        braking.append({
+            "index": len(braking) + 1,
+            "name": name if name is not None else "Braking %d · %.1f km" % (len(braking) + 1, d[b0] / 1000.0),
+            "corner": name,
+            "t_start": t[b0], "d_start": d[b0],
+            "entry_kmh": speed[b0], "min_kmh": vlow,
+            "peak_decel_g": peak / G,
+            "distance_m": d[b1] - d[b0],
+            "duration_s": t[b1] - t[b0],
+        })
+
+    return {
+        "params": {"mass": mass, "rho": rho, "smooth_window": window, "min_speed_kmh": vmin,
+                   "min_duration_s": min_dur, "full_throttle": full, "min_fit_samples": min_fit,
+                   "clip_threshold_kw": thr_kw, "low_power_gap_kw": gap_kw},
+        "cda": cda,
+        "p_best_kw": p_best,
+        "n_straights": len(straights),
+        "n_used": len(used),
+        "n_clipping": n_clip,
+        "worst": worst,
+        "lap_length_m": lap_len,
+        "lap_time_s": t[n - 1] - t[0],
+        "straights": straights,
+        "braking": braking,
+        "series": {
+            "t": t, "d": d, "speed_kmh": speed,
+            "speed_smooth_kmh": [x * 3.6 for x in vs],
+            "accel": a, "power_kw": p_series,
+        },
+    }
+
+
+def summary(result, label=""):
+    """One-sentence answer, e.g. 'VER · Monza 2026 Q · clipping on 3 of 4 straights, worst −180 kW into Rettifilo'."""
+    head = (label + " · ") if label else ""
+    if result["n_used"] == 0:
+        return head + "no straight long and fast enough to test"
+    if result["n_clipping"] == 0:
+        return head + "no clipping on any of %d straights" % result["n_used"]
+    w = result["worst"]
+    where = (" into " + w["corner"]) if w["corner"] else (" on " + w["name"])
+    return head + "clipping on %d of %d straights, worst −%d kW%s" % (
+        result["n_clipping"], result["n_used"], int(math.floor(-w["delta_kw"] + 0.5)), where)

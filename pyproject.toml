@@ -1,0 +1,8 @@
+[project]
+name = "ers-lab"
+version = "0.2.0"
+description = "Estimate F1 power and drag area from speed telemetry and test for ERS clipping."
+requires-python = ">=3.9"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
