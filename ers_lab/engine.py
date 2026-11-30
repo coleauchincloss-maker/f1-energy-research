@@ -28,6 +28,7 @@ DEFAULTS = {
     "min_drag_samples": 40,   # fewer clean samples than this -> drag area marked unreliable
     "max_drag_spread": 1.25,  # straights' own drag areas differ by more than this ratio -> unreliable
     "spread_min_samples": 20, # straights with fewer samples are left out of that check
+    "min_radius_m": 0.0,      # samples on a tighter curve are left out of the fit (0 = off)
     "min_confident_samples": 20,  # fewer usable samples -> verdict shown but left out of the headline
     "mguk_kw": None,          # MGU-K power for the season; sets the two defaults below
     "clip_threshold_kw": None,  # late-minus-early drop that counts as clipping (default 0.25 x MGU-K, else 50)
@@ -41,9 +42,9 @@ def _param(params, key):
     return DEFAULTS[key]
 
 
-def clean(t, speed, throttle, brake):
+def clean(t, speed, throttle, brake, radius=None):
     """Drop samples whose time does not move forward (OpenF1 has occasional repeats)."""
-    ot, os_, oth, ob = [], [], [], []
+    ot, os_, oth, ob, orad = [], [], [], [], []
     last = -math.inf
     for i in range(len(t)):
         if t[i] > last:
@@ -51,8 +52,9 @@ def clean(t, speed, throttle, brake):
             os_.append(float(speed[i]))
             oth.append(float(throttle[i]))
             ob.append(float(brake[i]))
+            orad.append(float(radius[i]) if radius is not None else math.inf)
             last = t[i]
-    return ot, os_, oth, ob
+    return ot, os_, oth, ob, orad
 
 
 def smooth(x, window):
@@ -143,6 +145,51 @@ def corner_near(frac, corners, max_gap=0.04):
     return None
 
 
+def path_radius(t, loc_t, loc_x, loc_y, scale=1.0, half_window=1.0):
+    """Turning radius (m) at each time in t, from car positions.
+
+    Uses the circle through the positions half_window seconds before, at, and
+    after each time (linear interpolation between position samples).
+    scale converts position units to metres. Straight = inf.
+    """
+    n = len(loc_t)
+    out = []
+
+    def at(tt):
+        if n == 0 or tt < loc_t[0] or tt > loc_t[n - 1]:
+            return None
+        lo = 0
+        hi = n - 1
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            if loc_t[mid] <= tt:
+                lo = mid
+            else:
+                hi = mid
+        if loc_t[hi] == loc_t[lo]:
+            w = 0.0
+        else:
+            w = (tt - loc_t[lo]) / (loc_t[hi] - loc_t[lo])
+        return (loc_x[lo] + (loc_x[hi] - loc_x[lo]) * w, loc_y[lo] + (loc_y[hi] - loc_y[lo]) * w)
+
+    for ti in t:
+        a = at(ti - half_window)
+        b = at(ti)
+        c = at(ti + half_window)
+        if a is None or b is None or c is None:
+            out.append(math.inf)
+            continue
+        ab = math.hypot(b[0] - a[0], b[1] - a[1])
+        bc = math.hypot(c[0] - b[0], c[1] - b[1])
+        ca = math.hypot(a[0] - c[0], a[1] - c[1])
+        area2 = abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]))
+        if area2 <= 0.0:
+            out.append(math.inf)
+        else:
+            out.append(scale * ab * bc * ca / (2.0 * area2))
+    return out
+
+
 def fit_power(groups):
     """Least squares with one power line per straight and one shared drag area.
 
@@ -195,12 +242,103 @@ def _halves(g, c, t):
     return se / ne, sl / nl
 
 
-def analyze(t, speed, throttle, brake, params=None, corners=None):
+def session_drag(results, params=None):
+    """One drag area from several laps of the same session (e.g. every driver's best).
+
+    In 2026 almost every straight fades on any single lap, so one lap rarely
+    has enough clean data to separate drag from power. Pooling every driver's
+    fastest lap gives many more straights. Each straight still gets its own
+    power line; the same two-pass exclusion and guards as a single lap apply,
+    and the result is checked by fitting each lap's kept straights alone.
+
+    results: analyze() outputs (each carries series and straights[].fit_idx).
+    Returns {"cda", "laps", "straights", "samples", "spread", "reliable"}.
+    """
+    mass = float(_param(params, "mass"))
+    rho = float(_param(params, "rho"))
+    mguk = _param(params, "mguk_kw")
+    thr_kw = _param(params, "clip_threshold_kw")
+    if thr_kw is None:
+        thr_kw = 0.25 * mguk if mguk is not None else 50.0
+    thr_kw = float(thr_kw)
+    groups = []
+    for li, r in enumerate(results):
+        ser = r["series"]
+        for st in r["straights"]:
+            if st["status"] != "used" or len(st["fit_idx"]) < int(_param(params, "min_fit_samples")):
+                continue
+            idx = st["fit_idx"]
+            vs = [ser["speed_smooth_kmh"][i] / 3.6 for i in idx]
+            groups.append({
+                "lap": li,
+                "idx": idx,
+                "t": ser["t"],
+                "x": [0.5 * rho * v * v * v for v in vs],
+                "y": [mass * ser["accel"][i] * vs[k] for k, i in enumerate(idx)],
+            })
+    out = {"cda": None, "laps": 0, "straights": 0, "samples": 0, "spread": None, "reliable": False}
+    if not groups:
+        return out
+    keep = list(range(len(groups)))
+    for _ in range(4):
+        c, _p = fit_power([groups[j] for j in keep])
+        if c is None:
+            break
+        nk = []
+        for j in range(len(groups)):
+            early, late = _halves(groups[j], c, groups[j]["t"])
+            if late - early >= -0.5 * thr_kw * 1000.0:
+                nk.append(j)
+        if len(nk) == 0 or nk == keep:
+            break
+        keep = nk
+    cda, _p = fit_power([groups[j] for j in keep])
+    n_keep = 0
+    laps = []
+    for j in keep:
+        n_keep += len(groups[j]["idx"])
+        if groups[j]["lap"] not in laps:
+            laps.append(groups[j]["lap"])
+    # Cross-check: each lap's kept straights fitted alone (laps with 2+ kept straights).
+    per_lap = []
+    for li in laps:
+        gl = [groups[j] for j in keep if groups[j]["lap"] == li]
+        if len(gl) < 2:
+            continue
+        cj, _pj = fit_power(gl)
+        if cj is not None:
+            per_lap.append(cj)
+    spread = None
+    reliable = cda is not None and len(keep) >= 4 and n_keep >= 120
+    if len(per_lap) >= 3:
+        per_lap.sort()
+        lo = per_lap[len(per_lap) // 4]
+        hi = per_lap[(3 * len(per_lap)) // 4]
+        if lo > 0.0:
+            spread = hi / lo
+            if spread > float(_param(params, "max_drag_spread")):
+                reliable = False
+        else:
+            reliable = False
+    else:
+        reliable = False
+    if cda is not None and (cda < 0.5 or cda > 2.0):
+        reliable = False
+    out.update({"cda": cda, "laps": len(laps), "straights": len(keep), "samples": n_keep,
+                "spread": spread, "reliable": reliable})
+    return out
+
+
+def analyze(t, speed, throttle, brake, params=None, corners=None, radius=None):
     """Analyse one lap.
 
     t: seconds from the lap start; speed: km/h; throttle: %; brake: 0/100 or 0/1.
     corners: optional [{"name", "frac"}] where frac is the lap-distance fraction
-    at which each corner starts. Returns plain dicts/lists of floats.
+    at which each corner starts.
+    radius: optional turning radius (m) at each sample, from car positions
+    (see path_radius); samples in tighter curves than min_radius_m are left
+    out of the fit, because cornering costs power the model doesn't include.
+    Returns plain dicts/lists of floats.
     """
     corners = corners or []
     mass = float(_param(params, "mass"))
@@ -219,6 +357,7 @@ def analyze(t, speed, throttle, brake, params=None, corners=None):
     max_spread = float(_param(params, "max_drag_spread"))
     spread_min_samples = int(_param(params, "spread_min_samples"))
     min_conf = int(_param(params, "min_confident_samples"))
+    min_radius = float(_param(params, "min_radius_m"))
     mguk = _param(params, "mguk_kw")
     thr_kw = _param(params, "clip_threshold_kw")
     if thr_kw is None:
@@ -229,7 +368,7 @@ def analyze(t, speed, throttle, brake, params=None, corners=None):
         gap_kw = 0.5 * mguk if mguk is not None else 100.0
     gap_kw = float(gap_kw)
 
-    t, speed, throttle, brake = clean(t, speed, throttle, brake)
+    t, speed, throttle, brake, rad = clean(t, speed, throttle, brake, radius)
     n = len(t)
     if n < 10:
         raise ValueError("Not enough telemetry samples to analyse this lap.")
@@ -268,6 +407,7 @@ def analyze(t, speed, throttle, brake, params=None, corners=None):
             "n_fit": 0,
             "power_kw": None, "early_kw": None, "late_kw": None, "delta_kw": None,
             "clipping": False, "low_power": False, "in_drag_fit": False, "confident": False,
+            "fit_idx": [],
         }
         if s0 == 0 or s1 == n - 1:
             st["status"] = "cut_by_lap_line"
@@ -275,9 +415,10 @@ def analyze(t, speed, throttle, brake, params=None, corners=None):
             continue
         fit_idx = []
         for i in range(s0 + trim, s1 - trim + 1):
-            if vs[i] * 3.6 >= vmin:
+            if vs[i] * 3.6 >= vmin and rad[i] >= min_radius:
                 fit_idx.append(i)
         st["n_fit"] = len(fit_idx)
+        st["fit_idx"] = fit_idx
         if len(fit_idx) < min_fit:
             st["status"] = "too_few_fast_samples"
             straights.append(st)

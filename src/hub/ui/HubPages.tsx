@@ -159,6 +159,14 @@ function ClipHeadline({ s, year }: { s: SessionData; year: number }) {
   const by = new Map(s.drivers.map((d) => [d.n, d]));
   const worst = rows.filter((r) => r.worst).sort((a, b) => a.worst!.kw - b.worst!.kw)[0];
   const clippers = rows.filter((r) => r.clipping > 0).length;
+  const reliable = rows.filter((r) => r.reliable).length;
+  if (reliable < rows.length / 2)
+    return (
+      <p className="sub">
+        <b>Not enough clean straights at this track to call clipping with confidence</b> ({reliable} of {rows.length} laps passed the
+        reliability check). The per-driver figures below are rough.
+      </p>
+    );
   if (!worst) return <p className="sub">No driver's power faded late on a long straight.</p>;
   return (
     <p className="headline-sm">

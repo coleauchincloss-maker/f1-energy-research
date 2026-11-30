@@ -19,9 +19,15 @@ export function ClipLeaderboard({ s, year, limit }: { s: SessionData; year: numb
   const shown = limit ? rows.slice(0, limit) : rows;
   const maxFade = Math.max(1, ...rows.map((r) => -(r.worst?.kw ?? 0)));
   if (!rows.length) return <p className="sub">No laps could be analysed for this session.</p>;
+  const nReliable = rows.filter((r) => r.reliable).length;
   const lab = (n: number, lap: number) => `#/lab/${year}-${slugify(s.circuit)}-${s.code}-${n}-l${lap}`;
   return (
     <>
+      {nReliable < rows.length / 2 && (
+        <p className="badge warn" style={{ display: 'inline-block', marginBottom: 8 }}>
+          Only {nReliable} of {rows.length} laps passed the drag-area check here: treat verdicts and kW figures as rough
+        </p>
+      )}
       {!limit && (
         <div className="row-actions" style={{ marginBottom: 8 }} role="group" aria-label="Sort by">
           {(
