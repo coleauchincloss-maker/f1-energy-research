@@ -28,7 +28,10 @@ DEFAULTS = {
     "min_drag_samples": 40,   # fewer clean samples than this -> drag area marked unreliable
     "max_drag_spread": 1.25,  # straights' own drag areas differ by more than this ratio -> unreliable
     "spread_min_samples": 20, # straights with fewer samples are left out of that check
-    "min_radius_m": 0.0,      # samples on a tighter curve are left out of the fit (0 = off)
+    "min_radius_m": 1500.0,   # with car positions: samples on a tighter curve are left out of the fit
+    "slow_min_speed_kmh": 200.0,  # "slowing at full throttle": only above this speed
+    "slow_accel": -0.3,       # ...and decelerating harder than this (m/s^2)
+    "slow_min_s": 0.7,        # ...for at least this long
     "min_confident_samples": 20,  # fewer usable samples -> verdict shown but left out of the headline
     "mguk_kw": None,          # MGU-K power for the season; sets the two defaults below
     "clip_threshold_kw": None,  # late-minus-early drop that counts as clipping (default 0.25 x MGU-K, else 50)
@@ -358,6 +361,9 @@ def analyze(t, speed, throttle, brake, params=None, corners=None, radius=None):
     spread_min_samples = int(_param(params, "spread_min_samples"))
     min_conf = int(_param(params, "min_confident_samples"))
     min_radius = float(_param(params, "min_radius_m"))
+    slow_v = float(_param(params, "slow_min_speed_kmh"))
+    slow_a = float(_param(params, "slow_accel"))
+    slow_s = float(_param(params, "slow_min_s"))
     mguk = _param(params, "mguk_kw")
     thr_kw = _param(params, "clip_threshold_kw")
     if thr_kw is None:
@@ -548,6 +554,34 @@ def analyze(t, speed, throttle, brake, params=None, corners=None, radius=None):
             if worst is None or st["delta_kw"] < worst["delta_kw"]:
                 worst = {"name": st["name"], "corner": st["corner"], "delta_kw": st["delta_kw"]}
 
+    # Slowing at full throttle on a straight. A car at a steady power level
+    # accelerates toward its top speed; it can only slow down with the pedal
+    # flat if its power has dropped. So this needs no drag area at all.
+    # -m*a*v during the event is a lower bound on the missing power.
+    slow_flag = []
+    for i in range(n):
+        slow_flag.append(throttle[i] >= full and brake[i] < 1.0 and vs[i] * 3.6 >= slow_v
+                         and rad[i] >= min_radius and a[i] < slow_a)
+    slow_events = []
+    slow_total = 0.0
+    for (e0, e1) in runs(slow_flag):
+        if t[e1] - t[e0] < slow_s:
+            continue
+        kw = 0.0
+        for i in range(e0, e1 + 1):
+            kw += -mass * a[i] * vs[i]
+        kw = kw / (e1 - e0 + 1) / 1000.0
+        name = corner_after(d[e1] / lap_len, corners)
+        slow_events.append({
+            "t_start": t[e0], "t_end": t[e1], "d_start": d[e0], "d_end": d[e1],
+            "duration_s": t[e1] - t[e0],
+            "from_kmh": vs[e0] * 3.6, "to_kmh": vs[e1] * 3.6,
+            "kw": kw,
+            "name": name if name is not None else "%.1f km" % (d[e0] / 1000.0),
+            "corner": name,
+        })
+        slow_total += t[e1] - t[e0]
+
     braking = []
     for (b0, b1) in runs([brake[i] >= 1.0 for i in range(n)]):
         end = b1
@@ -589,6 +623,7 @@ def analyze(t, speed, throttle, brake, params=None, corners=None, radius=None):
         "lap_time_s": t[n - 1] - t[0],
         "straights": straights,
         "braking": braking,
+        "slowing": {"seconds": slow_total, "events": slow_events},
         "series": {
             "t": t, "d": d, "speed_kmh": speed,
             "speed_smooth_kmh": [x * 3.6 for x in vs],

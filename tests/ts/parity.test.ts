@@ -3,7 +3,7 @@
 // significant figures — both the simulated lap itself and its analysis.
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { analyze, simulate, summary, type SimParams } from '../../src/engine';
+import { analyze, sessionDrag, simulate, summary, type SimParams } from '../../src/engine';
 
 const SIG = 6;
 
@@ -52,3 +52,21 @@ for (const name of ['sim_2025_seed7', 'sim_2026_seed7', 'sim_2026_lowbattery_see
     });
   });
 }
+
+describe('parity, slowing at full throttle + curve filter', () => {
+  const fx = JSON.parse(readFileSync(new URL('../../fixtures/sim_2026_slowing_seed7.json', import.meta.url), 'utf8'));
+  it('engine reproduces the Python analysis', () => {
+    const res = analyze(fx.samples, fx.analyze_params, fx.corners);
+    expect(diff(fx.result, res)).toEqual([]);
+    expect(res.slowing.events.length).toBeGreaterThan(0);
+    expect(res.straights.some((s) => s.fit_idx.length > 0)).toBe(true);
+  });
+});
+
+describe('parity, session drag from five laps', () => {
+  const fx = JSON.parse(readFileSync(new URL('../../fixtures/session_2025_seeds1to5.json', import.meta.url), 'utf8'));
+  it('sessionDrag reproduces the Python result', () => {
+    const results = fx.laps.map((l: { samples: never; corners: never }) => analyze(l.samples, fx.analyze_params, l.corners));
+    expect(diff(fx.session_drag, sessionDrag(results, fx.analyze_params))).toEqual([]);
+  });
+});

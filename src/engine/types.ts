@@ -10,6 +10,8 @@ export interface LapSamples {
   throttle: number[];
   /** 0 or 100 (OpenF1), or 0/1 */
   brake: number[];
+  /** optional turning radius (m) at each sample, from car positions (see pathRadius) */
+  radius?: number[];
 }
 
 export interface Corner {
@@ -33,6 +35,10 @@ export interface AnalyzeParams {
   max_drag_spread?: number;
   spread_min_samples?: number;
   min_confident_samples?: number;
+  min_radius_m?: number;
+  slow_min_speed_kmh?: number;
+  slow_accel?: number;
+  slow_min_s?: number;
   mguk_kw?: number | null;
   clip_threshold_kw?: number | null;
   low_power_gap_kw?: number | null;
@@ -64,6 +70,22 @@ export interface Straight {
   in_drag_fit: boolean;
   /** enough samples for the verdict to count in the headline */
   confident: boolean;
+  /** sample indices used in the fit */
+  fit_idx: number[];
+}
+
+export interface SlowEvent {
+  t_start: number;
+  t_end: number;
+  d_start: number;
+  d_end: number;
+  duration_s: number;
+  from_kmh: number;
+  to_kmh: number;
+  /** mean of −m·a·v over the event: a lower bound on the missing power */
+  kw: number;
+  name: string;
+  corner: string | null;
 }
 
 export interface BrakingZone {
@@ -81,7 +103,7 @@ export interface BrakingZone {
 
 export interface LapResult {
   params: Required<
-    Omit<AnalyzeParams, 'mguk_kw' | 'clip_threshold_kw' | 'low_power_gap_kw' | 'cda' | 'min_drag_straights' | 'min_drag_samples' | 'max_drag_spread' | 'spread_min_samples' | 'min_confident_samples'>
+    Omit<AnalyzeParams, 'mguk_kw' | 'clip_threshold_kw' | 'low_power_gap_kw' | 'cda' | 'min_drag_straights' | 'min_drag_samples' | 'max_drag_spread' | 'spread_min_samples' | 'min_confident_samples' | 'min_radius_m' | 'slow_min_speed_kmh' | 'slow_accel' | 'slow_min_s'>
   > & {
     clip_threshold_kw: number;
     low_power_gap_kw: number;
@@ -101,6 +123,8 @@ export interface LapResult {
   lap_time_s: number;
   straights: Straight[];
   braking: BrakingZone[];
+  /** time spent slowing down at full throttle on a straight (needs no drag area) */
+  slowing: { seconds: number; events: SlowEvent[] };
   series: {
     t: number[];
     d: number[];

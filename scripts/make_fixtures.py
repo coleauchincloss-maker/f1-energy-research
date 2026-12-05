@@ -11,7 +11,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
-from ers_lab.engine import analyze, summary  # noqa: E402
+from ers_lab.engine import analyze, session_drag, summary  # noqa: E402
 from ers_lab.sim import PRESETS, simulate  # noqa: E402
 
 OUT = os.path.join(os.path.dirname(__file__), "..", "fixtures")
@@ -43,6 +43,39 @@ def main():
         with open(path, "w") as f:
             json.dump(doc, f, indent=1, allow_nan=False)
         print("wrote", path, "-", doc["summary"])
+
+    # Car slowing at full throttle after its battery runs out, plus a synthetic
+    # curved section (radius 900 m for 3 s) to exercise the curve filter.
+    p = dict(PRESETS[2026])
+    p.update({"seed": 7, "p_ice_kw": 400.0, "battery_start_mj": 2.0})
+    sim = simulate(p)
+    s = sim["samples"]
+    s["radius"] = [900.0 if 30.0 <= ti <= 33.0 else 1e9 for ti in s["t"]]
+    params = {"mass": p["mass"], "rho": p["rho"], "mguk_kw": p["p_k_kw"]}
+    res = analyze(s["t"], s["speed"], s["throttle"], s["brake"], params, sim["corners"], s["radius"])
+    path = os.path.join(OUT, "sim_2026_slowing_seed7.json")
+    with open(path, "w") as f:
+        json.dump({"generated_by": "scripts/make_fixtures.py", "sim_params": p, "samples": s, "corners": sim["corners"],
+                   "analyze_params": params, "result": res}, f, indent=1, allow_nan=False)
+    print("wrote", path, "- slowing %.2f s" % res["slowing"]["seconds"])
+
+    # One drag area from five laps (seeds 1-5) of a 2025-style car.
+    laps = []
+    results = []
+    for seed in range(1, 6):
+        p = dict(PRESETS[2025])
+        p["seed"] = seed
+        sim = simulate(p)
+        s = sim["samples"]
+        params = {"mass": p["mass"], "rho": p["rho"], "mguk_kw": p["p_k_kw"]}
+        laps.append({"samples": s, "corners": sim["corners"]})
+        results.append(analyze(s["t"], s["speed"], s["throttle"], s["brake"], params, sim["corners"]))
+    sd = session_drag(results, params)
+    path = os.path.join(OUT, "session_2025_seeds1to5.json")
+    with open(path, "w") as f:
+        json.dump({"generated_by": "scripts/make_fixtures.py", "analyze_params": params, "laps": laps, "session_drag": sd},
+                  f, indent=1, allow_nan=False)
+    print("wrote", path, "- session drag", sd)
 
 
 if __name__ == "__main__":

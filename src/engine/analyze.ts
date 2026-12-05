@@ -6,7 +6,7 @@
 
 import { clean, derivative, distance, runs, smooth } from './signal';
 import { fitPower, halves, type FitGroup } from './fit';
-import type { AnalyzeParams, BrakingZone, Corner, LapResult, LapSamples, Straight } from './types';
+import type { AnalyzeParams, BrakingZone, Corner, LapResult, LapSamples, SlowEvent, Straight } from './types';
 
 export const G = 9.81;
 
@@ -24,6 +24,10 @@ export const DEFAULTS = {
   max_drag_spread: 1.25,
   spread_min_samples: 20,
   min_confident_samples: 20,
+  min_radius_m: 1500.0,
+  slow_min_speed_kmh: 200.0,
+  slow_accel: -0.3,
+  slow_min_s: 0.7,
   mguk_kw: null as number | null,
   clip_threshold_kw: null as number | null,
   low_power_gap_kw: null as number | null,
@@ -85,13 +89,17 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
   const maxSpread = Number(param(params, 'max_drag_spread'));
   const spreadMinSamples = Math.trunc(Number(param(params, 'spread_min_samples')));
   const minConf = Math.trunc(Number(param(params, 'min_confident_samples')));
+  const minRadius = Number(param(params, 'min_radius_m'));
+  const slowV = Number(param(params, 'slow_min_speed_kmh'));
+  const slowA = Number(param(params, 'slow_accel'));
+  const slowS = Number(param(params, 'slow_min_s'));
   const mguk = param(params, 'mguk_kw');
   let thrKw = param(params, 'clip_threshold_kw');
   if (thrKw === null) thrKw = mguk !== null ? 0.25 * mguk : 50.0;
   let gapKw = param(params, 'low_power_gap_kw');
   if (gapKw === null) gapKw = mguk !== null ? 0.5 * mguk : 100.0;
 
-  const { t, speed, throttle, brake } = clean(samples);
+  const { t, speed, throttle, brake, radius: rad } = clean(samples);
   const n = t.length;
   if (n < 10) throw new Error('Not enough telemetry samples to analyse this lap.');
 
@@ -135,6 +143,7 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
       clipping: false,
       low_power: false,
       in_drag_fit: false,
+      fit_idx: [],
       confident: false,
     };
     if (s0 === 0 || s1 === n - 1) {
@@ -143,8 +152,9 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
       continue;
     }
     const fitIdx: number[] = [];
-    for (let i = s0 + trim; i < s1 - trim + 1; i++) if (vs[i] * 3.6 >= vmin) fitIdx.push(i);
+    for (let i = s0 + trim; i < s1 - trim + 1; i++) if (vs[i] * 3.6 >= vmin && rad[i] >= minRadius) fitIdx.push(i);
     st.n_fit = fitIdx.length;
+    st.fit_idx = fitIdx;
     if (fitIdx.length < minFit) {
       st.status = 'too_few_fast_samples';
       straights.push(st);
@@ -273,6 +283,37 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
     }
   }
 
+  // Slowing at full throttle on a straight. A car at a steady power level
+  // accelerates toward its top speed; it can only slow down with the pedal
+  // flat if its power has dropped. So this needs no drag area at all.
+  // -m*a*v during the event is a lower bound on the missing power.
+  const slowFlag: boolean[] = [];
+  for (let i = 0; i < n; i++) {
+    slowFlag.push(throttle[i] >= full && brake[i] < 1.0 && vs[i] * 3.6 >= slowV && rad[i] >= minRadius && a[i] < slowA);
+  }
+  const slowEvents: SlowEvent[] = [];
+  let slowTotal = 0.0;
+  for (const [e0, e1] of runs(slowFlag)) {
+    if (t[e1] - t[e0] < slowS) continue;
+    let kw = 0.0;
+    for (let i = e0; i < e1 + 1; i++) kw += -mass * a[i] * vs[i];
+    kw = kw / (e1 - e0 + 1) / 1000.0;
+    const name = cornerAfter(d[e1] / lapLen, corners);
+    slowEvents.push({
+      t_start: t[e0],
+      t_end: t[e1],
+      d_start: d[e0],
+      d_end: d[e1],
+      duration_s: t[e1] - t[e0],
+      from_kmh: vs[e0] * 3.6,
+      to_kmh: vs[e1] * 3.6,
+      kw,
+      name: name !== null ? name : `${(d[e0] / 1000.0).toFixed(1)} km`,
+      corner: name,
+    });
+    slowTotal += t[e1] - t[e0];
+  }
+
   const braking: BrakingZone[] = [];
   for (const [b0, b1] of runs(t.map((_, i) => brake[i] >= 1.0))) {
     let end = b1;
@@ -320,6 +361,7 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
     lap_time_s: t[n - 1] - t[0],
     straights,
     braking,
+    slowing: { seconds: slowTotal, events: slowEvents },
     series: {
       t,
       d,

@@ -127,3 +127,49 @@ def test_short_straights_are_left_out_of_the_headline():
     short = [s for s in res["straights"] if s["status"] == "used" and not s["confident"]]
     assert [s["corner"] for s in short] == ["Lesmo 1"]
     assert res["n_short"] == 1 and res["n_used"] == 3
+
+
+def test_path_radius_of_a_circle():
+    import math as m
+    from ers_lab.engine import path_radius
+    lt = [i * 0.1 for i in range(200)]
+    R = 500.0
+    lx = [R * m.cos(0.05 * x) for x in lt]
+    ly = [R * m.sin(0.05 * x) for x in lt]
+    r = path_radius([5.0, 10.0], lt, lx, ly)
+    assert r[0] == pytest.approx(R, rel=1e-3)
+    assert path_radius([5.0], lt, [float(x) for x in lt], [0.0] * len(lt))[0] == float("inf")
+
+
+def test_slowing_at_full_throttle_needs_no_drag_area():
+    p = dict(PRESETS[2026]); p.update({"p_ice_kw": 400.0, "battery_start_mj": 2.0})
+    sim = simulate(p)
+    s = sim["samples"]
+    for cda in (None, 0.6, 2.0):  # the measure must not depend on the drag area
+        res = analyze(s["t"], s["speed"], s["throttle"], s["brake"], {"mass": 770, "mguk_kw": 350, "cda": cda}, sim["corners"])
+        ev = res["slowing"]["events"]
+        assert [e["corner"] for e in ev] == ["Roggia"]
+        assert 0 < ev[0]["kw"] < 350  # a lower bound on the 350 kW really lost
+    clean = analyze(*(sim_samples := _run(2025)[0]["samples"]).values(), {"mass": 800})
+    assert clean["slowing"]["seconds"] == 0
+
+
+def test_curves_are_left_out_of_the_fit():
+    sim, base = _run(2026)
+    s = sim["samples"]
+    radius = [300.0] * len(s["t"])  # every sample on a tight curve
+    res = analyze(s["t"], s["speed"], s["throttle"], s["brake"], {"mass": 770, "mguk_kw": 350}, sim["corners"], radius)
+    assert all(x["n_fit"] == 0 for x in res["straights"])
+    assert res["slowing"]["seconds"] == 0
+
+
+def test_session_drag_recovers_true_drag():
+    from ers_lab.engine import session_drag
+    results = []
+    for seed in range(1, 6):
+        p = dict(PRESETS[2025]); p["seed"] = seed
+        sim = simulate(p)
+        s = sim["samples"]
+        results.append(analyze(s["t"], s["speed"], s["throttle"], s["brake"], {"mass": 800, "mguk_kw": 120}, sim["corners"]))
+    sd = session_drag(results, {"mass": 800, "mguk_kw": 120})
+    assert sd["reliable"] and sd["cda"] == pytest.approx(1.05, rel=0.05)
