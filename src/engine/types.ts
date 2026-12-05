@@ -39,6 +39,7 @@ export interface AnalyzeParams {
   slow_min_speed_kmh?: number;
   slow_accel?: number;
   slow_min_s?: number;
+  slow_unreliable_s?: number;
   mguk_kw?: number | null;
   clip_threshold_kw?: number | null;
   low_power_gap_kw?: number | null;
@@ -103,7 +104,7 @@ export interface BrakingZone {
 
 export interface LapResult {
   params: Required<
-    Omit<AnalyzeParams, 'mguk_kw' | 'clip_threshold_kw' | 'low_power_gap_kw' | 'cda' | 'min_drag_straights' | 'min_drag_samples' | 'max_drag_spread' | 'spread_min_samples' | 'min_confident_samples' | 'min_radius_m' | 'slow_min_speed_kmh' | 'slow_accel' | 'slow_min_s'>
+    Omit<AnalyzeParams, 'mguk_kw' | 'clip_threshold_kw' | 'low_power_gap_kw' | 'cda' | 'min_drag_straights' | 'min_drag_samples' | 'max_drag_spread' | 'spread_min_samples' | 'min_confident_samples' | 'min_radius_m' | 'slow_min_speed_kmh' | 'slow_accel' | 'slow_min_s' | 'slow_unreliable_s'>
   > & {
     clip_threshold_kw: number;
     low_power_gap_kw: number;

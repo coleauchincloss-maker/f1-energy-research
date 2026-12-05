@@ -8,6 +8,22 @@ Data comes from [OpenF1](https://openf1.org). A scheduled GitHub Action fetches 
 compact JSON with the site on GitHub Pages. There's no server, it's free to host, and pages keep working while a session is live (when
 OpenF1 blocks free access). The Telemetry Lab still loads any lap live from OpenF1.
 
+## Social kit (Instagram)
+
+`#/social` on the site (linked in the footer) turns any processed qualifying, sprint or race session into a ready-to-post Instagram
+carousel: 1080×1350 slides drawn on canvas (cover, clipping/slowing leaderboard, pole-lap speed trace, same track vs the previous season,
+an engineering explainer; for races, top ten, tyre strategy and key numbers) plus a caption with the OpenF1 credit and hashtags. Add your
+handle once and it's printed on every slide. Slides use only our own charts and text: no logos or photos. Check numbers before posting.
+
+## Analysis by era
+
+- **2023–2025:** power, drag and clipping figures. On qualifying pages one drag area is fitted across every driver's lap, so drivers are
+  compared on the same drag.
+- **2026:** almost every car loses power gradually on almost every straight, which speed data can't separate from drag. The main measure
+  is **slowing at full throttle**: seconds per lap spent losing speed on a straight with the pedal flat, which needs no drag estimate. Any
+  lap (or session) with more than 1 s of it has its drag area and kW figures marked uncertain.
+- Flat-out curves (turning radius under 1.5 km, from car positions) are left out of the fit at every track.
+
 ## Hub data pipeline
 
 `scripts/build-data.ts` (run by `.github/workflows/deploy.yml` every 3 hours, or on demand from the Actions tab):

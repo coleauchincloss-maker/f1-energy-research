@@ -244,6 +244,33 @@ function Method() {
         but their kW sizes inherit the uncertainty. If you know the car's drag area, set it under Advanced settings and only power is fitted.
       </p>
 
+      <h3>Flat-out curves are left out</h3>
+      <p>
+        Full throttle doesn't always mean a straight: some corners are taken flat out (Monza's Curva Grande, much of Qatar). Cornering costs
+        power through tyre scrub, which the equation leaves out, so a curve can look like the battery running out. When car positions are
+        available, the turning radius is worked out at each sample from the path through the positions a second before and after, and samples
+        on a curve tighter than 1.5 km are left out of the fit.
+      </p>
+
+      <h3>One drag area for the whole session</h3>
+      <p>
+        On the hub's qualifying pages, every driver's fastest lap is pooled to fit a single drag area, with the same exclusion pass and
+        checks as a single lap, plus a cross-check that individual laps agree. If it passes, every lap is re-analysed with it, so drivers are
+        compared on the same drag and only power differs. Cars do differ in drag, a few percent between teams, so small power differences
+        between drivers are within the noise.
+      </p>
+
+      <h3>Slowing at full throttle (the main measure for 2026)</h3>
+      <p>
+        In 2026 almost every car loses power gradually along almost every straight. From speed alone, a gradual power loss looks exactly like
+        extra drag, so drag and power can't be separated reliably, even across a whole session. One thing needs no drag estimate at all: a car
+        at a steady power level keeps accelerating toward its top speed, so if it <b>loses speed on a straight with the pedal flat</b>, its power
+        has dropped. The hub counts the seconds per lap spent like that (above 200 km/h, slowing by more than 0.3 m/s² for at least 0.7 s, on
+        a near-straight path). The missing power is at least m·a·v during the slowing; the real loss is larger, because the car was also
+        fighting drag. At Monza, pole laps spent about 0 s like this in 2025 and about 5.5 s in 2026. Hills, a tow ending, or wind can also
+        cause it, so single short events mean little; long ones on many cars at the same place are the battery.
+      </p>
+
       <h3>The clipping test</h3>
       <p>
         With drag fixed, power is worked out at every sample on a straight. The test compares the average over the second half of the straight with

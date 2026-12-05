@@ -28,6 +28,7 @@ export const DEFAULTS = {
   slow_min_speed_kmh: 200.0,
   slow_accel: -0.3,
   slow_min_s: 0.7,
+  slow_unreliable_s: 1.0,
   mguk_kw: null as number | null,
   clip_threshold_kw: null as number | null,
   low_power_gap_kw: null as number | null,
@@ -313,6 +314,11 @@ export function analyze(samples: LapSamples, params?: AnalyzeParams, corners: Co
     });
     slowTotal += t[e1] - t[e0];
   }
+
+  // The drag fit assumes steady power on each straight. Slowing at full
+  // throttle proves power dropped, and a gradual drop looks just like extra
+  // drag, so too much of it means the fitted drag area can't be trusted.
+  if (drag.source === 'fit' && slowTotal > Number(param(params, 'slow_unreliable_s'))) drag.reliable = false;
 
   const braking: BrakingZone[] = [];
   for (const [b0, b1] of runs(t.map((_, i) => brake[i] >= 1.0))) {

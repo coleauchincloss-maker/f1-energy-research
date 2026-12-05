@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { LineChart, type Band, type LineSeries } from '../charts/LineChart';
 import { BarChart, signed, type Bar } from '../charts/BarChart';
 import { TrackMap } from '../charts/TrackMap';
-import { StraightsTable, BrakingTable } from './Tables';
+import { StraightsTable, BrakingTable, SlowingTable } from './Tables';
 import type { AnalyzedLap } from './analysis';
 import { lapTime } from '../data/lap';
 
@@ -39,7 +39,10 @@ export function AnswerCard({ a }: { a: AnalyzedLap }) {
           <b className="num">
             {r.cda === null ? '—' : `${r.drag_fit.reliable ? '' : '≈'}${r.cda.toFixed(2)}`}
           </b>{' '}
-          m²{r.drag_fit.source === 'set' ? ' (set by you)' : ''}
+          m²{a.dragFrom === 'you' ? ' (set by you)' : a.dragFrom === 'session' ? ' (fitted across the whole session)' : ''}
+        </span>
+        <span>
+          Slowing at full throttle <b className="num">{r.slowing.seconds.toFixed(1)}</b> s
         </span>
         <span>
           Best straight power <b className="num">{r.p_best_kw === null ? '—' : r.p_best_kw.toFixed(0)}</b> kW
@@ -57,7 +60,7 @@ export function AnswerCard({ a }: { a: AnalyzedLap }) {
             Unverified car parameters ({r.params.mass.toFixed(0)} kg)
           </span>
         )}
-        {r.drag_fit.source === 'fit' && !r.drag_fit.reliable && r.cda !== null && (
+        {a.dragFrom === 'lap' && !r.drag_fit.reliable && r.cda !== null && (
           <span
             className="badge warn"
             title="Each straight fitted on its own gives a different drag area, or there weren't two long straights to cross-check. Power changing within the straights (energy management) can't be separated from drag. Set a drag area under Advanced settings to fit power only."
@@ -101,6 +104,16 @@ export function Results({ laps }: { laps: AnalyzedLap[] }) {
             lane: compare ? (a.role === 'lapA' ? 0 : 1) : undefined,
           })),
       ),
+    [laps, compare],
+  );
+
+  const slowBands = useMemo<Band[]>(
+    () =>
+      compare
+        ? []
+        : laps.flatMap((a) =>
+            a.result.slowing.events.map((e) => ({ x0: e.d_start, x1: e.d_end, kind: 'clip' as const, label: 'slowing' })),
+          ),
     [laps, compare],
   );
 
@@ -158,7 +171,7 @@ export function Results({ laps }: { laps: AnalyzedLap[] }) {
         {compare && <Legend laps={laps} />}
         <LineChart
           series={speed}
-          bands={bands}
+          bands={[...bands, ...slowBands]}
           xLabel="Distance (km)"
           yLabel="Speed (km/h)"
           xFmt={KM}
@@ -196,6 +209,16 @@ export function Results({ laps }: { laps: AnalyzedLap[] }) {
       <section className="card">
         <h2>Straights</h2>
         <StraightsTable laps={laps} />
+      </section>
+
+      <section className="card">
+        <h2>Slowing at full throttle</h2>
+        <p className="sub">
+          Stretches where the car lost speed on a straight with the pedal flat. A car at steady power keeps accelerating toward its top speed, so
+          this only happens when power drops: in 2026, usually the battery running out. It needs no drag estimate. "At least" is the missing
+          power implied by the slowing alone (m·a·v); the real loss is larger.
+        </p>
+        <SlowingTable laps={laps} />
       </section>
 
       <section className="card">

@@ -8,6 +8,7 @@ import type {
   DriverInfo,
   MeetingIndex,
   PitRow,
+  PoleTrace,
   ResultRow,
   SeasonData,
   SessionData,
@@ -185,13 +186,19 @@ export function overtakes(rows: Row[]): { n: number; made: number; lost: number 
   return [...m.values()].sort((a, b) => b.made - a.made || a.n - b.n);
 }
 
-export function clipRow(n: number, lap: number, time: number, r: LapResult): ClipRow {
+export function clipRow(n: number, lap: number, time: number, r: LapResult, dragFrom: 'lap' | 'session' = 'lap'): ClipRow {
   return {
+    slowS: round(r.slowing.seconds, 1) ?? 0,
+    slow: [...r.slowing.events]
+      .sort((a, b) => b.duration_s - a.duration_s)
+      .slice(0, 3)
+      .map((e) => ({ name: e.corner ?? e.name, s: round(e.duration_s, 1)!, from: Math.round(e.from_kmh), to: Math.round(e.to_kmh), kw: Math.round(e.kw) })),
+    dragFrom,
     n,
     lap,
     time,
     cda: round(r.cda),
-    reliable: r.drag_fit.reliable,
+    reliable: dragFrom === 'session' || r.drag_fit.reliable,
     pBest: round(r.p_best_kw, 1),
     used: r.n_used,
     clipping: r.n_clipping,
@@ -246,7 +253,8 @@ export function seasonRollup(year: number, meetings: MeetingIndex[], byKey: Map<
     for (const r of last?.drivers ?? []) points[r.id] = r.points;
     for (const r of last?.teams ?? []) teamPoints[r.id] = r.points;
     const clip: SeasonData['rounds'][number]['clip'] = {};
-    for (const c of quali?.clipping ?? []) clip[c.n] = { clipping: c.clipping, used: c.used, pBest: c.pBest, cda: c.cda, reliable: c.reliable };
+    for (const c of quali?.clipping ?? [])
+      clip[c.n] = { clipping: c.clipping, used: c.used, pBest: c.pBest, cda: c.cda, reliable: c.reliable, slowS: c.slowS };
     rounds.push({
       meeting: m.key,
       round: m.round,
@@ -266,5 +274,30 @@ export function seasonRollup(year: number, meetings: MeetingIndex[], byKey: Map<
     updated: new Date().toISOString(),
     drivers: [...drivers.values()].sort((a, b) => a.n - b.n),
     rounds,
+  };
+}
+
+/** Compact pole-lap trace: one point every `step` metres. */
+export function poleTrace(n: number, lap: number, time: number, r: LapResult, step = 20): PoleTrace {
+  const d: number[] = [];
+  const v: number[] = [];
+  let next = 0;
+  r.series.d.forEach((x, i) => {
+    if (x >= next) {
+      d.push(Math.round(x));
+      v.push(Math.round(r.series.speed_kmh[i]));
+      next = x + step;
+    }
+  });
+  return {
+    n,
+    lap,
+    time,
+    d,
+    v,
+    slow: r.slowing.events.map((e) => [Math.round(e.d_start), Math.round(e.d_end)] as [number, number]),
+    straights: r.straights
+      .filter((s) => s.status === 'used' && s.confident)
+      .map((s) => ({ d0: Math.round(s.d_start), d1: Math.round(s.d_end), name: s.corner ?? s.name, clip: s.clipping })),
   };
 }

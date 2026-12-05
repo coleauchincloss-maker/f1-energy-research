@@ -123,3 +123,37 @@ export function BrakingTable({ laps }: { laps: AnalyzedLap[] }) {
     </div>
   );
 }
+
+export function SlowingTable({ laps }: { laps: AnalyzedLap[] }) {
+  const rows = laps.flatMap((l) => l.result.slowing.events.map((e, i) => ({ l, e, i })));
+  if (!rows.length) return <p className="sub">None on this lap{laps.length > 1 ? 's' : ''}.</p>;
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Where</th>
+            <th>For</th>
+            <th>Speed</th>
+            <th>At least</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(({ l, e, i }) => (
+            <tr key={`${l.role}-${i}`}>
+              <td>
+                {laps.length > 1 && dot(l.role)}
+                {e.corner ? `→ ${e.corner}` : e.name}
+              </td>
+              <td className="num">{e.duration_s.toFixed(1)} s</td>
+              <td className="num">
+                {e.from_kmh.toFixed(0)}→{e.to_kmh.toFixed(0)} km/h
+              </td>
+              <td className="num">{e.kw.toFixed(0)} kW short</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}

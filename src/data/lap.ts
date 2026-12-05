@@ -4,6 +4,8 @@ import { get, type Status } from './openf1';
 import { parseIsoUs } from '../lib/csv';
 import { sessionCode, slug, type LapRef, type SessionCode } from '../lib/hash';
 import type { LapSamples } from '../engine/types';
+import { lapRadius } from './geometry';
+import { loadSession } from '../hub/data';
 
 export interface Meeting {
   meeting_key: number;
@@ -130,6 +132,8 @@ export function fastestLap(laps: Lap[]): Lap | null {
 }
 
 export interface LoadedLap {
+  /** from the hub's precomputed data, when available */
+  hub?: { rho: number | null; cda: number | null };
   ref: LapRef;
   meeting: Meeting;
   session: Session;
@@ -175,7 +179,18 @@ export async function loadTelemetry(session: Session, driver: number, lap: Lap, 
     loc.x.push(r.x);
     loc.y.push(r.y);
   }
+  samples.radius = lapRadius(samples.t, samples.speed, loc);
   return { samples, loc, drs };
+}
+
+/** The hub's precomputed session (if any): its measured air density and session-wide drag area. */
+async function hubSession(year: number, key: number): Promise<{ rho: number | null; cda: number | null }> {
+  try {
+    const s = await loadSession(year, key);
+    return { rho: s.weather?.rho ?? null, cda: s.drag?.reliable ? s.drag.cda : null };
+  } catch {
+    return { rho: null, cda: null };
+  }
 }
 
 /** Resolve a link (#2026-monza-q-1-l14) to OpenF1 objects and load the lap. */
@@ -205,6 +220,7 @@ export async function loadLapRef(ref: LapRef, onStatus?: Status): Promise<Loaded
     driver,
     lap,
     isFastest: fastest?.lap_number === lap.lap_number,
+    hub: await hubSession(ref.year, session.session_key),
     ...tel,
   };
 }

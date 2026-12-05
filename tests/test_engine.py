@@ -173,3 +173,14 @@ def test_session_drag_recovers_true_drag():
         results.append(analyze(s["t"], s["speed"], s["throttle"], s["brake"], {"mass": 800, "mguk_kw": 120}, sim["corners"]))
     sd = session_drag(results, {"mass": 800, "mguk_kw": 120})
     assert sd["reliable"] and sd["cda"] == pytest.approx(1.05, rel=0.05)
+
+
+def test_slowing_marks_the_drag_fit_unreliable():
+    # A car that visibly loses speed at full throttle didn't have steady power,
+    # so its drag fit (which assumes steady power) must not be trusted.
+    p = dict(PRESETS[2026]); p.update({"p_ice_kw": 400.0, "battery_start_mj": 2.0})
+    sim = simulate(p)
+    s = sim["samples"]
+    res = analyze(s["t"], s["speed"], s["throttle"], s["brake"], {"mass": 770, "mguk_kw": 350}, sim["corners"])
+    assert res["slowing"]["seconds"] > 1.0
+    assert not res["drag_fit"]["reliable"]

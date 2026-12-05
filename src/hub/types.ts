@@ -3,7 +3,7 @@
 
 import type { SessionCode } from '../lib/hash';
 
-export const DATA_VERSION = 1;
+export const DATA_VERSION = 2;
 
 export interface DriverInfo {
   n: number;
@@ -80,6 +80,30 @@ export interface ClipRow {
   worst: { name: string; kw: number } | null;
   vmax: number;
   straights: ClipStraight[];
+  /** seconds slowing down at full throttle on a straight (drag-free; main 2026 measure) */
+  slowS: number;
+  /** the longest slowing events: where, how long, speed lost, minimum power deficit (kW) */
+  slow: { name: string; s: number; from: number; to: number; kw: number }[];
+  /** drag area from this lap alone, or one fitted across the whole session */
+  dragFrom: 'lap' | 'session';
+}
+
+export interface SessionDragInfo {
+  cda: number | null;
+  reliable: boolean;
+  laps: number;
+  spread: number | null;
+}
+
+/** Pole lap speed trace, compact (every ~20 m), for charts and posts. */
+export interface PoleTrace {
+  n: number;
+  lap: number;
+  time: number;
+  d: number[];
+  v: number[];
+  slow: [number, number][];
+  straights: { d0: number; d1: number; name: string; clip: boolean }[];
 }
 
 export interface StandingRow {
@@ -117,6 +141,8 @@ export interface SessionData {
   weather: WeatherSummary | null;
   overtakes: { n: number; made: number; lost: number }[] | null;
   clipping: ClipRow[] | null;
+  drag?: SessionDragInfo | null;
+  trace?: PoleTrace | null;
   standings: { drivers: StandingRow[]; teams: StandingRow[] } | null;
 }
 
@@ -169,6 +195,6 @@ export interface SeasonData {
     points: Record<string, number>;
     teamPoints: Record<string, number>;
     /** clipping summary from qualifying, by driver */
-    clip: Record<string, { clipping: number; used: number; pBest: number | null; cda: number | null; reliable: boolean }>;
+    clip: Record<string, { clipping: number; used: number; pBest: number | null; cda: number | null; reliable: boolean; slowS?: number }>;
   }[];
 }

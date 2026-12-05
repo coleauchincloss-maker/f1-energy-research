@@ -32,6 +32,7 @@ DEFAULTS = {
     "slow_min_speed_kmh": 200.0,  # "slowing at full throttle": only above this speed
     "slow_accel": -0.3,       # ...and decelerating harder than this (m/s^2)
     "slow_min_s": 0.7,        # ...for at least this long
+    "slow_unreliable_s": 1.0, # more slowing than this per lap: power wasn't steady, so the drag fit can't be trusted
     "min_confident_samples": 20,  # fewer usable samples -> verdict shown but left out of the headline
     "mguk_kw": None,          # MGU-K power for the season; sets the two defaults below
     "clip_threshold_kw": None,  # late-minus-early drop that counts as clipping (default 0.25 x MGU-K, else 50)
@@ -327,6 +328,11 @@ def session_drag(results, params=None):
         reliable = False
     if cda is not None and (cda < 0.5 or cda > 2.0):
         reliable = False
+    # Same check as a single lap: if the typical lap slowed at full throttle,
+    # power wasn't steady and the pooled drag area absorbed the loss.
+    slows = sorted(r["slowing"]["seconds"] for r in results)
+    if slows[len(slows) // 2] > float(_param(params, "slow_unreliable_s")):
+        reliable = False
     out.update({"cda": cda, "laps": len(laps), "straights": len(keep), "samples": n_keep,
                 "spread": spread, "reliable": reliable})
     return out
@@ -581,6 +587,12 @@ def analyze(t, speed, throttle, brake, params=None, corners=None, radius=None):
             "corner": name,
         })
         slow_total += t[e1] - t[e0]
+
+    # The drag fit assumes steady power on each straight. Slowing at full
+    # throttle proves power dropped, and a gradual drop looks just like extra
+    # drag, so too much of it means the fitted drag area can't be trusted.
+    if drag["source"] == "fit" and slow_total > float(_param(params, "slow_unreliable_s")):
+        drag["reliable"] = False
 
     braking = []
     for (b0, b1) in runs([brake[i] >= 1.0 for i in range(n)]):

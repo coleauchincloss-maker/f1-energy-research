@@ -25,6 +25,8 @@ export interface AnalyzedLap {
   label: string;
   headline: string;
   verified: boolean;
+  /** where the drag area came from */
+  dragFrom: 'lap' | 'session' | 'you';
   /** share of each straight's samples with DRS open (2025 and earlier) */
   drsShare: Map<number, number>;
 }
@@ -47,11 +49,13 @@ export function runAnalysis(lap: LoadedLap, role: 'lapA' | 'lapB', ov: Overrides
   const params: AnalyzeParams = {
     mass: ov.mass ?? regs.mass_kg.value,
     mguk_kw: regs.mguk_kw.value,
-    rho: ov.rho,
+    // Measured air density and the session-wide drag area from the hub's data,
+    // unless overridden under Advanced settings.
+    rho: ov.rho ?? lap.hub?.rho ?? undefined,
     smooth_window: ov.smooth_window,
     min_speed_kmh: ov.min_speed_kmh,
     clip_threshold_kw: ov.clip_threshold_kw,
-    cda: ov.cda,
+    cda: ov.cda ?? lap.hub?.cda ?? undefined,
   };
   const result = analyze(lap.samples, params, cornersFor(lap.session.circuit_key));
   const label = lapLabel(lap);
@@ -77,6 +81,7 @@ export function runAnalysis(lap: LoadedLap, role: 'lapA' | 'lapB', ov: Overrides
     label,
     headline: summary(result, label),
     verified: isVerified(regs) && ov.mass === undefined,
+    dragFrom: ov.cda !== undefined ? 'you' : lap.hub?.cda ? 'session' : 'lap',
     drsShare,
   };
 }

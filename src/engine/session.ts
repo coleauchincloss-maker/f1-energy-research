@@ -94,5 +94,9 @@ export function sessionDrag(results: LapResult[], params?: AnalyzeParams): Sessi
     } else reliable = false;
   } else reliable = false;
   if (cda !== null && (cda < 0.5 || cda > 2.0)) reliable = false;
+  // Same check as a single lap: if the typical lap slowed at full throttle,
+  // power wasn't steady and the pooled drag area absorbed the loss.
+  const slows = results.map((r) => r.slowing.seconds).sort((a, b) => a - b);
+  if (slows[Math.floor(slows.length / 2)] > Number(p(params, 'slow_unreliable_s'))) reliable = false;
   return { cda, laps: laps.length, straights: keep.length, samples: nKeep, spread, reliable };
 }

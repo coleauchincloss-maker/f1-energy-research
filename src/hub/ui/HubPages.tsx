@@ -3,7 +3,7 @@ import { latestMeeting, loadIndex, loadSeason, loadSession, seasonsOf, slugify }
 import type { DriverInfo, HubIndex, MeetingIndex, SeasonData, SessionData } from '../types';
 import { LineChart, type LineSeries, type Role } from '../../charts/LineChart';
 import { DriverName, Loading, NotReady, PageHead, TeamDot, TeamName, fmtDate, fmtLap, useAsync } from './common';
-import { ClipLeaderboard } from './ClipLeaderboard';
+import { ClipLeaderboard, slowingEra } from './ClipLeaderboard';
 
 const HL: Role[] = ['lapA', 'lapB', 's3'];
 
@@ -160,6 +160,25 @@ function ClipHeadline({ s, year }: { s: SessionData; year: number }) {
   const worst = rows.filter((r) => r.worst).sort((a, b) => a.worst!.kw - b.worst!.kw)[0];
   const clippers = rows.filter((r) => r.clipping > 0).length;
   const reliable = rows.filter((r) => r.reliable).length;
+  if (slowingEra(year) && rows.some((r) => typeof r.slowS === 'number')) {
+    const slowers = rows.filter((r) => r.slowS > 0);
+    const most = [...rows].sort((a, b) => (b.slowS ?? 0) - (a.slowS ?? 0))[0];
+    const ev = most?.slow?.[0];
+    if (!slowers.length) return <p className="headline-sm">No driver lost speed at full throttle on a straight.</p>;
+    return (
+      <p className="headline-sm">
+        {slowers.length} of {rows.length} drivers lost speed at full throttle, a sign of the battery running out. Most:{' '}
+        <a href={`#/driver/${year}/${most.n}`}>{by.get(most.n)?.last}</a>, <span className="clip-text">{most.slowS.toFixed(1)} s</span>
+        {ev ? (
+          <>
+            {' '}
+            (longest into {ev.name}, {ev.from}→{ev.to} km/h)
+          </>
+        ) : null}
+        .
+      </p>
+    );
+  }
   if (reliable < rows.length / 2)
     return (
       <p className="sub">
