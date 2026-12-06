@@ -369,3 +369,10 @@ a.btn.primary { color: #fff; }
 .slide canvas { width: 100%; height: auto; aspect-ratio: 4 / 5; border-radius: 10px; border: 1px solid var(--line); background: #0f1113; }
 .slide figcaption { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 13px; color: var(--text-2); }
 .caption-box { width: 100%; font: 14px/1.5 var(--font-ui); padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2); color: var(--text); resize: vertical; margin: 10px 0; }
+
+/* Newsletter preview */
+.email-meta { display: grid; gap: 4px; font-size: 15px; }
+.email-frame { margin: 0 auto; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #f3f4f6; color: #15181c; }
+.email-frame.desktop { max-width: 680px; }
+.email-frame.phone { max-width: 390px; }
+.email-frame a { color: #257de0; }

@@ -5,6 +5,7 @@ import { WeekendPage } from './hub/ui/WeekendPage';
 import { LabPage } from './ui/LabPage';
 import { HowItWorks } from './ui/HowItWorks';
 import { SocialPage } from './social/SocialPage';
+import { NewsletterPage } from './newsletter/NewsletterPage';
 
 type Theme = 'system' | 'light' | 'dark';
 
@@ -79,7 +80,7 @@ export function App() {
       <footer className="footer">
         Pit Wall Lab is an unofficial fan project, not associated with Formula 1, the FIA or any team. Data from{' '}
         <a href="https://openf1.org">OpenF1</a> (CC BY-NC-SA 4.0); derived data here is shared under the same licence. Power and drag are estimates
-        from speed alone; battery charge is inferred, never measured. Non-commercial, free to use. <a href="#/social">Social kit</a>
+        from speed alone; battery charge is inferred, never measured. Non-commercial, free to use. <a href="#/social">Social kit</a> · <a href="#/newsletter">Newsletter draft</a>
       </footer>
     </div>
   );
@@ -109,5 +110,7 @@ function Page({ route }: { route: Route }) {
       );
     case 'social':
       return <SocialPage year={route.year} sessionKey={route.key} />;
+    case 'newsletter':
+      return <NewsletterPage year={route.year} meeting={route.key} />;
   }
 }

@@ -21,7 +21,8 @@ export type Route =
   | { page: 'team'; year: number; team: string }
   | { page: 'lab'; refs: string }
   | { page: 'how' }
-  | { page: 'social'; year: number | null; key: number | null };
+  | { page: 'social'; year: number | null; key: number | null }
+  | { page: 'newsletter'; year: number | null; key: number | null };
 
 export function parseRoute(hash: string): Route {
   const h = decodeURIComponent(hash.replace(/^#/, ''));
@@ -48,6 +49,8 @@ export function parseRoute(hash: string): Route {
       return { page: 'lab', refs: p.slice(1).join('/') };
     case 'how':
       return { page: 'how' };
+    case 'newsletter':
+      return { page: 'newsletter', year: year(p[1]), key: p[2] && /^\d+$/.test(p[2]) ? Number(p[2]) : null };
     case 'social':
       return { page: 'social', year: year(p[1]), key: p[2] && /^\d+$/.test(p[2]) ? Number(p[2]) : null };
   }
@@ -74,6 +77,8 @@ export function href(r: Route): string {
       return '#/how';
     case 'social':
       return r.year && r.key ? `#/social/${r.year}/${r.key}` : '#/social';
+    case 'newsletter':
+      return r.year && r.key ? `#/newsletter/${r.year}/${r.key}` : '#/newsletter';
   }
 }
 
